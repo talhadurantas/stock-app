@@ -6,6 +6,7 @@ import streamlit as st
 
 from results import show_results
 from statement_view import open_demo, show_statement
+from uploads import forget_upload, session_upload
 from currencies import NATIVE, SUPPORTED, currency_settings
 from market_data import analyze_scenarios, load_prices, read_price_history
 from projects import SKIP, duplicate_log, read_project, save_project, skipped_rows
@@ -19,13 +20,13 @@ st.set_page_config(page_title="Portfolio Visualizer", layout="wide")
 get_prices = st.cache_data(ttl=3600, show_spinner=False)(load_prices)
 EXAMPLES = {
     "Tech growth": [
-        ("2013-01-01", "Initial", "", "AAPL, NVDA, MSFT", "40, 40, 20"),
+        ("2013-01-01", "Initial", "", "AAPL, NVDA, MSFT", "35, 35, 20"),
         ("2017-02-05", "Sell & Buy", "MSFT", "INTC", "100"),
         ("2020-03-15", "Buy", "", "GOOGL", "50"),
         ("2022-01-10", "Rebalance", "", "AAPL, NVDA, GOOGL, TSLA", "25, 25, 25, 25"),
     ],
     "Value play": [
-        ("2013-01-01", "Initial", "", "BRK.B, JPM, JNJ", "50, 25, 25"),
+        ("2013-01-01", "Initial", "", "BRK.B, JPM, JNJ", "40, 25, 25"),
         ("2018-06-15", "Buy", "", "V", "100"),
         ("2021-09-20", "Sell & Buy", "BRK.B", "META", "80"),
     ],
@@ -93,8 +94,8 @@ def editor():
         if control.button(name + " example", width="stretch"):
             replace_draft(table(EXAMPLES[name]), f"Loaded the {name.lower()} example.")
     with st.expander("Import or export transaction CSV"):
-        uploaded = st.file_uploader("Transaction CSV", type=["csv"], key="csv_file",
-                                    help="Use a transaction CSV exported by this or the previous app.")
+        uploaded = session_upload("Transaction CSV", "csv_file",
+                                  help="Use a transaction CSV exported by this or the previous app.")
         use_file, download = st.columns(2)
         if use_file.button("Replace log with CSV", disabled=uploaded is None, key="import_log"):
             try:
@@ -105,16 +106,22 @@ def editor():
                 replace_draft(imported, f"Imported {len(imported)} transaction rows.")
         download.download_button("Download transaction CSV", export_log(edited),
                                  "portfolio_transactions.csv", "text/csv", on_click="ignore", key="log_csv")
+    state.editor_draft = edited.copy()
     return edited
+
+
+def preserve_scenario_draft():
+    state = st.session_state
+    if state.pop("scenario_was_open", False) and "scenario_draft" in state:
+        state.scenario_seed = state.scenario_draft.copy()
+        state.scenario_version += 1
 
 
 def scenario_editor(original):
     state = st.session_state
-    enabled = st.toggle("Compare a what-if scenario", key="compare_scenario")
+    enabled = st.toggle("Compare a what-if scenario", key="compare_scenario", persist_state="session")
     if not enabled:
-        if state.pop("scenario_was_open", False) and "scenario_draft" in state:
-            state.scenario_seed = state.scenario_draft.copy()
-            state.scenario_version += 1
+        preserve_scenario_draft()
         return None
     if "scenario_seed" not in state:
         state.scenario_seed = duplicate_log(original)
@@ -143,6 +150,7 @@ def restore_project(filename, content):
     report = NATIVE if settings["account_currency"] == NATIVE else settings["report_currency"]
     state[f"hurdle_{report}"] = hurdle
     settings.setdefault("price_source", "Yahoo Finance")
+    forget_upload(f"prices_{state.get('price_upload_version', 0)}")
     state.price_upload_version = state.get("price_upload_version", 0) + 1
     state.update(settings)
     state.editor_seed = original
@@ -159,7 +167,7 @@ def restore_project(filename, content):
 
 def project_controls(original, alternate, settings):
     with st.expander("Save and reopen comparisons"):
-        uploaded = st.file_uploader("Saved comparison JSON", type=["json"], key="project_file")
+        uploaded = session_upload("Saved comparison JSON", "project_file", kind="json")
         filename, content = (uploaded.name, uploaded.getvalue()) if uploaded is not None else ("", b"")
         st.button(f"Open {filename}" if filename else "Open saved comparison", disabled=not filename,
                   on_click=restore_project, args=(filename, content), key="open_project")
@@ -178,6 +186,12 @@ def main():
     state.setdefault("workspace", "Brokerage statement" if st.query_params.get("demo") == "statement" else "Transaction log")
     workspace = st.sidebar.radio("Workspace", ["Transaction log", "Brokerage statement"], key="workspace")
     if workspace == "Brokerage statement":
+        # Data editors store deltas against a seed. Restore the edited tables
+        # under fresh keys so additions and deletions are applied exactly once.
+        if "editor_draft" in state:
+            state.editor_seed = state.pop("editor_draft")
+            state.editor_version += 1
+        preserve_scenario_draft()
         show_statement()
         return
     st.button("Try the offline statement demo", on_click=open_demo, key="offline_demo")
@@ -188,37 +202,40 @@ def main():
     with st.sidebar:
         st.header("Analysis settings")
         start = st.date_input("Start date", min_value=date(1900, 1, 1),
-                              max_value=date.today(), key="start_date")
+                              max_value=date.today(), key="start_date", persist_state="session")
         end = st.date_input("End date", min_value=date(1900, 1, 1),
-                            max_value=date.today(), key="end_date")
-        source = st.selectbox("Price history", ["Yahoo Finance", "Adjusted-close CSV"], key="price_source")
+                            max_value=date.today(), key="end_date", persist_state="session")
+        source = st.selectbox("Price history", ["Yahoo Finance", "Adjusted-close CSV"],
+                              key="price_source", persist_state="session")
         uploaded_prices = None
         if source == "Adjusted-close CSV":
-            uploaded_prices = st.file_uploader("Price history CSV", type="csv",
-                                               key=f"prices_{state.get('price_upload_version', 0)}")
+            uploaded_prices = session_upload("Price history CSV", f"prices_{state.get('price_upload_version', 0)}")
             st.caption("Use Date, Ticker, Adjusted close. Include native prices for the holdings and benchmark, "
                        "plus TRY=X for USD/TRY conversions. Reattach this file when reopening a comparison.")
-        bench = symbol(st.text_input("Benchmark ticker", key="benchmark"))
+        bench = symbol(st.text_input("Benchmark ticker", key="benchmark", persist_state="session"))
         rate = st.number_input("Annual cash interest (%)", min_value=0.0, max_value=100.0,
-                               step=0.25, key="cash_rate")
-        initial_cash = st.number_input("Starting cash", min_value=0.0, step=100.0, key="starting_cash")
-        account_ccy = st.selectbox("Account currency", [*SUPPORTED, NATIVE], key="account_currency",
+                               step=0.25, key="cash_rate", persist_state="session")
+        initial_cash = st.number_input("Starting cash", min_value=0.0, step=100.0,
+                                       key="starting_cash", persist_state="session")
+        account_ccy = st.selectbox("Account currency", [*SUPPORTED, NATIVE], key="account_currency", persist_state="session",
                                    help="Currency of cash, deposits, withdrawals and fees. As quoted replays a single-currency log.")
-        report_ccy = st.selectbox("Report in", SUPPORTED, disabled=account_ccy == NATIVE, key="report_currency")
+        report_ccy = st.selectbox("Report in", SUPPORTED, disabled=account_ccy == NATIVE,
+                                  key="report_currency", persist_state="session")
         report = NATIVE if account_ccy == NATIVE else report_ccy
         key = f"hurdle_{report}"
-        state.setdefault(key, state.get("hurdles", {}).get(report, rate if account_ccy == report else 0.0))
-        hurdle = st.number_input(f"Annual risk-free rate (%) · {report}", min_value=-99.99, step=0.25, key=key,
+        state.setdefault(key, rate if account_ccy == report else 0.0)
+        hurdle = st.number_input(f"Annual risk-free rate (%) · {report}", min_value=-99.99, step=0.25,
+                                 key=key, persist_state="session",
                                  help="Annual assumption for Sharpe and Sortino in the reporting currency.")
-        state.setdefault("hurdles", {})[report] = hurdle
         with st.expander("Ticker currencies"):
             st.caption("Istanbul (.IS) listings use TRY. US symbols use USD. Declare other USD or TRY listings below.")
-            overrides = st.text_input("Quote currency overrides", key="currency_overrides", placeholder="XYZ=TRY, ABC=USD")
+            overrides = st.text_input("Quote currency overrides", key="currency_overrides",
+                                      placeholder="XYZ=TRY, ABC=USD", persist_state="session")
         st.subheader("Chart settings")
-        markers = st.checkbox("Mark trades", True)
-        shade = st.checkbox("Highlight portfolio max drawdown", False)
-        compare = st.checkbox("Show benchmark on rolling charts", True)
-        logarithmic = st.checkbox("Logarithmic growth chart", False, key="log_chart")
+        markers = st.checkbox("Mark trades", True, key="markers", persist_state="session")
+        shade = st.checkbox("Highlight portfolio max drawdown", key="shade", persist_state="session")
+        compare = st.checkbox("Show benchmark on rolling charts", True, key="rolling_benchmark", persist_state="session")
+        logarithmic = st.checkbox("Logarithmic growth chart", key="log_chart", persist_state="session")
         with st.expander("Valuation assumptions"):
             st.write("Each trade executes at the next close of its own exchange. "
                      "Sales fund purchases at the same or a later exchange close. Ties follow log order. "

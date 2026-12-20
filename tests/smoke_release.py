@@ -4,6 +4,7 @@ import os
 import re
 import time
 from datetime import date
+from urllib.parse import urlparse
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -91,13 +92,25 @@ def main():
         result = replay(frame, cash, 3, date(2024,3,4), date(2024,3,6), 1000, 0, name="cash")
         assert "+0.91" in result, result
         print("Flat-market cash/fee comparison:", result, flush=True)
+        frame.get_by_text("Brokerage statement", exact=True).click()
+        expect(frame.get_by_role("heading", name="Price freshness")).to_be_visible(timeout=15_000)
+        frame.get_by_text("Transaction log", exact=True).click()
+        expect(frame.get_by_text(re.compile("^Scenario minus original:"))).to_have_text(result, timeout=20_000)
+        expect(frame.get_by_role("spinbutton", name="Starting cash")).to_have_value("1000.00")
+        print("Workspace round trip preserved the balance, edited scenario and result.", flush=True)
         tech = replay(frame, table(EXAMPLES["Tech growth"]), 2, date(2013,1,1), date(2024,12,31), 100, 4.5, name="tech")
+        expect(frame.get_by_text(re.compile("placed no orders"))).to_have_count(0)
         print("Tech growth, skip the 2017 switch, through 2024-12-31:", tech, flush=True)
         mixed = table([("2024-03-04", "Initial", "", "AAPL,THYAO.IS", "40,40"),
                        ("2024-03-06", "Fee", "", "", "")])
         mixed.loc[1, "Amount"] = "10"
         lira = replay(frame, mixed, 2, date(2024,3,4), date(2024,3,6), 1000, 0, name="istanbul", report="TRY")
         expect(frame.get_by_text(re.compile("^Amounts in TRY"))).to_be_visible()
+        assert lira.startswith("Scenario minus original: +"), lira
+        # Only the local fixture server has immutable prices. Yahoo can revise history.
+        if urlparse(APP_URL).hostname in ("localhost", "127.0.0.1"):
+            assert "+2.18 per 100" in tech, tech
+            assert "+1.00 per 100" in lira and "+0.96 pp" in lira, lira
         print("Mixed AAPL and THYAO.IS with the benchmark in TRY:", lira, flush=True)
         browser.close()
 

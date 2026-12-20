@@ -11,6 +11,7 @@ from analytics import drawdown
 from currencies import SUPPORTED
 from statements import read_balances, read_closes, read_fills, reconcile, replay_statement
 from transactions import PortfolioError
+from uploads import session_upload
 
 
 EXAMPLE = Path(__file__).parent / "examples" / "statement"
@@ -22,9 +23,37 @@ def open_demo():
     st.session_state.statement_source = "Synthetic example"
 
 
+def show_price_freshness(views, closes, end, account):
+    """Compare the dates of the actual closing marks, including scenario-only holdings."""
+    st.subheader("Price freshness")
+    dates = {t: day for view in views.values() for t, day in view.last_close_dates.items()}
+    stale = [f"{t} ({day.date()})" for t, day in sorted(dates.items()) if day < end]
+    if stale:
+        st.warning(f"Ending values are estimates. Earlier closes were used for {', '.join(stale)}. "
+                   f"Check the prices and FX for {end.date()} before relying on the comparison. "
+                   "Matching cash and shares alone cannot verify the valuation.")
+    elif dates:
+        st.caption(f"All ending positions have a supplied close for {end.date()}.")
+    else:
+        st.caption("No open positions at the statement date.")
+    if dates:
+        rows = [{"Ticker": t, "Held in": ", ".join(k for k, v in views.items() if t in v.holdings),
+                 "Last close (UTC)": day.date(), "Days old": (end - day).days,
+                 f"Price per share ({account})": closes.at[day, t]} for t, day in sorted(dates.items())]
+        with st.expander("Closing prices by holding", expanded=bool(stale)):
+            st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
+    carried = {day for view in views.values() for day, text in view.daily["Carried closes"].items() if text}
+    if carried:
+        count = "one valuation date" if len(carried) == 1 else f"{len(carried)} valuation dates"
+        st.caption(f"At least one position used a prior close on {count}. "
+                   "This can happen on market holidays. The replay CSV lists the affected tickers and dates.")
+    return bool(stale)
+
+
 def show_statement():
     st.subheader("Brokerage statement replay")
-    source = st.radio("Statement source", ["Synthetic example", "Upload my CSVs"], horizontal=True, key="statement_source")
+    source = st.radio("Statement source", ["Synthetic example", "Upload my CSVs"], horizontal=True,
+                      key="statement_source", persist_state="session")
     sample = source == "Synthetic example"
     with st.expander("CSV templates and conventions"):
         st.write("Activity timestamps include a UTC offset. Enter each fill separately. Use the booked price and actual "
@@ -44,11 +73,12 @@ def show_statement():
         account, opening = "USD", 0.0
         activity, prices, balances = [(EXAMPLE / name).read_bytes() for name in FILES]
     else:
-        account = st.selectbox("Statement account currency", SUPPORTED, key="statement_currency")
-        opening = st.number_input("Cash before the first activity", min_value=0.0, key="statement_opening")
+        account = st.selectbox("Statement account currency", SUPPORTED, key="statement_currency", persist_state="session")
+        opening = st.number_input("Cash before the first activity", min_value=0.0,
+                                  key="statement_opening", persist_state="session")
         st.caption("Start with an all-cash account or include activity from inception. Supply a single cash "
                    "balance and the FX actually booked for foreign trades.")
-        uploads = [st.file_uploader(label, type="csv", key="statement_" + name) for name, label in FILES.items()]
+        uploads = [session_upload(label, "statement_" + name) for name, label in FILES.items()]
         if any(file is None for file in uploads):
             st.info("Upload activity, daily closes and closing balances to check the original account.")
             return
@@ -76,9 +106,10 @@ def show_statement():
         fill = choices[line]
         return f"Line {line} · {fill.stamp:%Y-%m-%d %H:%M} UTC · {fill.action} {fill.quantity:g} {fill.ticker} at {fill.price:g} {fill.currency}"
     st.subheader("What if I skipped a trade?")
-    # A new upload gets independent skip selections, even if both files contain the same CSV line numbers.
+    # The same example bytes uploaded by a user should start with no skips.
+    selection = "demo" if sample else f"{sha256(activity).hexdigest()[:20]}_{end.date()}"
     skipped = st.multiselect("Skip filled trades", list(choices), default=[5] if sample else [], format_func=label,
-                             key="skip_fills_" + sha256(activity).hexdigest()[:20])
+                             key="skip_fills_" + selection, persist_state="session")
     st.caption("Skipping a fill also skips its fee. Other trades keep their recorded quantities, prices and FX. "
                "Cash income stays as booked. Daily performance adjusts for deposits and withdrawals.")
     views = {"Original": original}
@@ -87,6 +118,7 @@ def show_statement():
             views["What-if"] = replay_statement(fills, closes, opening, end, skipped=skipped)
     except PortfolioError as exc:
         st.warning(f"What-if scenario: {exc}")
+    estimated = show_price_freshness(views, closes, end, account)
     summary = pd.DataFrame([{"History": name, f"Ending balance ({account})": view.daily.Balance.iloc[-1],
                              "Ending value per 100": view.daily["Performance per 100"].iloc[-1],
                              "Worst drawdown (%)": 100 * drawdown(view.daily["Performance per 100"], 100)[0].min()}
@@ -94,7 +126,8 @@ def show_statement():
     if "What-if" in views:
         diff = summary.loc["What-if"] - summary.loc["Original"]
         left, right = st.columns(2)
-        left.metric("Change in ending balance", f"{diff.iloc[0]:+,.2f} {account}")
+        left.metric("Estimated change in ending balance" if estimated else "Change in ending balance",
+                    f"{diff.iloc[0]:+,.2f} {account}")
         right.metric("Change in worst drawdown", f"{diff.iloc[2]:+.2f} pp")
     st.dataframe(summary.round(3), width="stretch")
     curves = pd.DataFrame({k: v.daily["Performance per 100"] for k, v in views.items()})

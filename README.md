@@ -15,6 +15,8 @@ python -m streamlit run merhaba.py
 
 Use `python3` in the first command if it already points to Python 3.12. Streamlit opens the app in your browser. Select **Run analysis** to try the preloaded tech example, or use **Import or export transaction CSV** to load your previous transaction export. Yahoo Finance price downloads require internet access. For a licensed or internally supplied history, choose **Price history → Adjusted-close CSV** in the sidebar. Supply one row per date and ticker with columns `Date,Ticker,Adjusted close`, including the benchmark and `TRY=X` when converting USD and TRY. Include the last benchmark and FX observations on or before funding. This path uses only the uploaded snapshot. Comparison JSON remembers the selected source and the two logs. Reattach the CSV when reopening it.
 
+You can switch between **Transaction log** and **Brokerage statement** during a session. Your edits, settings, skipped trades and uploads will still be there when you return. Use the remove button next to a retained file to clear it. Save a comparison before leaving the session. Opening a saved comparison clears any previous price attachment so you can supply the correct history.
+
 ## Replay a brokerage statement
 
 Select **Try the offline statement demo** or open the [synthetic example](https://stock-app-drkienpnjsbecpxcxo3ina.streamlit.app/?demo=statement). The included activity, unadjusted closing prices and closing statement are fictional and run locally without a quote download. On July 16 the example holds two US shares, 15 Istanbul shares and USD 679.00 in cash. Skipping the July 8 sale changes the ending balance from USD 1,067.50 to USD 1,088.50.
@@ -23,7 +25,13 @@ Under **Brokerage statement → Upload my CSVs**, download the three templates a
 
 The original ledger uses recorded fill quantities, prices, FX and fees. It checks cash within half a cent and fractional shares within 0.00000001. The alternative skips selected fills and their fees. Other quantities, execution prices and booked cash income stay fixed. An unaffordable later fill identifies its CSV line. Deposits and withdrawals are unitized using the latest marks known at the cash flow. Mark dates are UTC. A held position needs a supplied close on each day it trades or splits. During other sessions it can carry its latest converted mark.
 
+Check **Price freshness** before interpreting the ending balance. Cash and share counts can match even when a price is several days old. **Closing prices by holding** shows the date, age in calendar days and converted price for every position left open in either history. An earlier close triggers a warning and marks the balance comparison as an estimate. The replay CSV identifies carried closes and their dates for each history. On exchange holidays, review the FX rate as well as the share price.
+
+After a full withdrawal, account cash and holdings can both be zero. Performance per 100 retains its last value until another deposit funds the account.
+
 ## Compare a decision
+
+The Tech growth and Value play examples both leave 10% of the opening balance in cash. That cash funds the later GOOGL or V purchase, even when you skip the earlier Tech growth switch.
 
 Turn on **Compare a what-if scenario**. The app copies the current log. Check **Skip** on a scenario row or edit its date, tickers, weights, partial sale, cash flow or fee. In the Tech growth example, skip the 2017 MSFT-to-INTC switch to measure its effect with the 2022 rebalance still in place. **Copy current original into scenario** makes a fresh copy.
 

@@ -7,7 +7,7 @@ import numpy as np
 import pandas as pd
 from streamlit.testing.v1 import AppTest
 
-from analytics import active_returns, benchmark_stats, rolling_metrics, stats
+from analytics import active_returns, benchmark_stats, drawdown, rolling_metrics, stats
 from projects import duplicate_log, read_project, save_project
 from statements import read_balances, read_closes, read_fills, reconcile, replay_statement
 from transactions import PortfolioError, import_log
@@ -26,6 +26,57 @@ class StatementTests(unittest.TestCase):
         self.fills = read_fills(contents("fills.csv"), "USD")
         self.closes = read_closes(contents("closes.csv"), self.fills, "USD")
         self.end, self.expected = read_balances(contents("balances.csv"))
+
+    def test_full_withdrawal_preserves_the_index_and_allows_a_new_deposit(self):
+        # Fractional units can leave a positive rounding residue on complete redemption.
+        cases = [(120, sale) for sale in range(120, 221)]
+        cases += [(cost, sale) for cost in (120.01, 99.08, 1000.17, 1042.02, 158.01)
+                  for sale in (5.31, 11.36, 102.17, 3.41, 302.47, 1031.99, 1500.21, 2400.46)]
+        for cost, sale in cases:
+            with self.subTest(cost=cost, sale=sale):
+                activity = ("Timestamp,Action,Ticker,Quantity,Price,Currency,FX,Fee,Amount\n"
+                            f"2024-07-02T10:00Z,Deposit,,,,,,,{cost}\n"
+                            f"2024-07-02T11:00Z,Buy,A,1,{cost},USD,1,,\n"
+                            f"2024-07-03T12:00Z,Sell,A,1,{sale},USD,1,,\n"
+                            f"2024-07-05T10:00Z,Withdrawal,,,,,,,{sale}\n"
+                            "2024-07-08T10:00Z,Deposit,,,,,,,100\n")
+                fills = read_fills(activity.encode(), "USD")
+                closes = pd.DataFrame({"A": [cost]}, index=[fills[0].day])
+                result = replay_statement(fills, closes, 0, fills[-1].day)
+                np.testing.assert_allclose(result.daily.Balance, [cost, sale, 0, 100])
+                index = result.daily["Performance per 100"]
+                np.testing.assert_allclose(index.iloc[1:], 100 * sale / cost)
+                self.assertAlmostEqual(drawdown(index, 100)[0].min(), min(0, sale / cost - 1))
+
+    def test_withdrawing_all_cash_with_open_positions_keeps_their_returns(self):
+        fills = read_fills(b"Timestamp,Action,Ticker,Quantity,Price,Currency,FX,Fee,Amount\n"
+                           b"2024-07-02T11:00Z,Buy,A,1,100,USD,1,,\n"
+                           b"2024-07-03T12:00Z,Withdrawal,,,,,,,20\n", "USD")
+        closes = pd.DataFrame({"A": [100, 110]}, index=[f.day for f in fills])
+        result = replay_statement(fills, closes, 120, fills[-1].day)
+        np.testing.assert_allclose(result.daily["Performance per 100"], [100, 110])
+        with self.assertRaisesRegex(PortfolioError, "insufficient cash"):
+            replay_statement(fills, closes, 119, fills[-1].day)
+
+    def test_closing_dates_ignore_future_quotes_and_follow_each_history(self):
+        closes = self.closes.copy()
+        closes.loc["2024-07-11":, "DEMO"] = np.nan
+        closes.loc[pd.Timestamp("2024-07-17"), "DEMO"] = 999
+        original = replay_statement(self.fills, closes, 0, self.end)
+        alternate = replay_statement(self.fills, closes, 0, self.end, skipped=[5])
+        self.assertTrue(reconcile(original, self.expected).Match.all())
+        self.assertEqual(alternate.daily.Balance.iloc[-1] - original.daily.Balance.iloc[-1], -23)
+        self.assertEqual(original.last_close_dates, {"DEMO": pd.Timestamp("2024-07-10"), "DEMO.IS": self.end})
+        self.assertIn("DEMO (2024-07-10)", original.daily["Carried closes"].iloc[-1])
+        self.assertEqual(original.daily["Carried closes"].iloc[0], "")
+
+        # Skipping a full sale can leave a position in the alternative alone.
+        activity = contents("fills.csv").replace(b"Sell,DEMO,2", b"Sell,DEMO,4")
+        fills = read_fills(activity, "USD")
+        sold = replay_statement(fills, closes, 0, self.end)
+        held = replay_statement(fills, closes, 0, self.end, skipped=[5])
+        self.assertEqual(sold.last_close_dates, {"DEMO.IS": self.end})
+        self.assertEqual(held.last_close_dates, original.last_close_dates)
 
     def test_reconciles_exact_fills_and_independent_statement_and_skip(self):
         original = replay_statement(self.fills,self.closes,0,self.end)
@@ -73,6 +124,7 @@ class StatementTests(unittest.TestCase):
             self.assertFalse(app.error)
             self.assertTrue(any("match the closing statement" in v.value for v in app.success))
             self.assertEqual(app.metric[0].value,"+21.00 USD")
+            self.assertFalse(app.warning)
             app.radio(key="statement_source").set_value("Upload my CSVs").run()
             for name in ("fills.csv","closes.csv","balances.csv"):
                 data = contents(name)
@@ -82,6 +134,44 @@ class StatementTests(unittest.TestCase):
             self.assertFalse(app.exception)
             self.assertTrue(any("differs" in w.value for w in app.warning))
             yahoo.assert_not_called()
+
+    def test_earlier_close_warning_is_independent_of_reconciliation_and_survives_navigation(self):
+        app = AppTest.from_file(str(ROOT / "merhaba.py"), default_timeout=30).run()
+        app.button(key="offline_demo").click().run()
+        app.radio(key="statement_source").set_value("Upload my CSVs").run()
+        for name in ("fills.csv", "closes.csv", "balances.csv"):
+            data = contents(name)
+            if name == "closes.csv":
+                data = b"\n".join(row for row in data.splitlines()
+                                  if b",DEMO," not in row or row[:10] <= b"2024-07-10")
+            app.file_uploader(key="statement_" + name).upload(name, data, "text/csv").run()
+        self.assertFalse(app.exception)
+        self.assertEqual(app.multiselect[0].value, [])  # The demo's default skip must stay in the demo.
+        app.multiselect[0].set_value([5]).run()
+
+        def check_estimate():
+            self.assertTrue(any("match the closing statement" in s.value for s in app.success))
+            self.assertTrue(any("DEMO" in w.value and "2024-07-10" in w.value for w in app.warning))
+            self.assertEqual(app.metric[0].value, "-23.00 USD")
+            self.assertIn("Estimated", app.metric[0].label)
+            prices = next(t.value for t in app.dataframe if "Days old" in t.value).set_index("Ticker")
+            self.assertEqual(prices.at["DEMO", "Days old"], 6)
+            self.assertEqual(prices.at["DEMO.IS", "Days old"], 0)
+            self.assertAlmostEqual(prices.at["DEMO.IS", "Price per share (USD)"], 9.90)
+
+        check_estimate()
+        app.radio(key="workspace").set_value("Transaction log").run()
+        app.radio(key="workspace").set_value("Brokerage statement").run()
+        check_estimate()
+        self.assertEqual(app.radio(key="statement_source").value, "Upload my CSVs")
+        app.button(key="remove_statement_closes.csv").click().run()
+        self.assertFalse(app.metric)
+        app.file_uploader(key="statement_closes.csv").upload("new.csv", contents("closes.csv"), "text/csv").run()
+        self.assertFalse(app.warning)
+        self.assertEqual(app.metric[0].value, "+21.00 USD")
+        app.file_uploader(key="statement_closes.csv").set_value(None).run()
+        self.assertFalse(app.metric)
+        self.assertFalse(app.exception)
 
 
 class RiskTests(unittest.TestCase):
@@ -136,6 +226,17 @@ class RiskTests(unittest.TestCase):
             self.assertEqual(app.metric[0].value,"20.00%")
             self.assertTrue(any("32.00%" in v.value and "TRY" in v.value for v in app.caption))
             self.assertTrue(any("Information ratio" in table.value.index for table in app.dataframe))
+            app.radio(key="workspace").set_value("Brokerage statement").run()
+            app.radio(key="workspace").set_value("Transaction log").run()
+            self.assertFalse(app.exception)
+            self.assertEqual(app.selectbox(key="price_source").value, "Adjusted-close CSV")
+            self.assertEqual(app.metric[0].value, "20.00%")
+            self.assertFalse(app.button(key="run").disabled)
+            # Reopening a project must still detach prices, even with the same file name.
+            app.file_uploader(key="project_file").upload("snapshot.json",data,"application/json").run()
+            app.button(key="open_project").click().run()
+            self.assertTrue(app.button(key="run").disabled)
+            self.assertFalse(app.metric)
             remote.assert_not_called()
 
     def test_benchmark_metrics_use_common_close_endpoints(self):
