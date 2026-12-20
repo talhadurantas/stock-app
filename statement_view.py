@@ -9,6 +9,8 @@ import streamlit as st
 
 from analytics import drawdown
 from currencies import SUPPORTED
+from decision_view import rate_text, return_note, show_decisions
+from decisions import statement_breakdown, statement_decisions
 from statements import read_balances, read_closes, read_fills, reconcile, replay_statement
 from transactions import PortfolioError
 from uploads import session_upload
@@ -80,6 +82,7 @@ def show_statement():
                    "balance and the FX actually booked for foreign trades.")
         uploads = [session_upload(label, "statement_" + name) for name, label in FILES.items()]
         if any(file is None for file in uploads):
+            st.session_state.pop("ranking_fills", None)
             st.info("Upload activity, daily closes and closing balances to check the original account.")
             return
         activity, prices, balances = [file.getvalue() for file in uploads]
@@ -129,10 +132,31 @@ def show_statement():
         left.metric("Estimated change in ending balance" if estimated else "Change in ending balance",
                     f"{diff.iloc[0]:+,.2f} {account}")
         right.metric("Change in worst drawdown", f"{diff.iloc[2]:+.2f} pp")
+        detail = statement_breakdown(fills, skipped, closes, original, views["What-if"])
+        st.markdown(f"**Why the balance changed** · {account}")
+        if len(skipped) == 1 and pd.notna(detail.iloc[0]["Closing price"]):
+            row = detail.iloc[0]
+            st.write(f"{row['Ticker']} · The fill was {row['Fill price']:,.2f} {account} per share. "
+                     f"The last close was {row['Closing price']:,.2f} {account}. "
+                     f"Skipping it changes the ending share count by {row['Share change']:+g}.")
+        st.write(f"Change before fees **{detail['Change before fees'].sum():+,.2f} {account}** "
+                 f"· Fees saved **{detail['Fees saved'].sum():,.2f} {account}**")
+        with st.expander("Breakdown by ticker", expanded=len(skipped) > 1):
+            st.dataframe(detail.round(4), hide_index=True, width="stretch")
+            st.caption("Fill and closing prices use their own FX rates. Share changes include splits. "
+                       "Multiple fills in the same ticker are grouped together.")
+    summary[f"Fees ({account})"] = [v.returns.fees for v in views.values()]
+    summary["XIRR since funding"] = [rate_text(v.returns.xirr) for v in views.values()]
     st.dataframe(summary.round(3), width="stretch")
+    st.caption(return_note(original.returns))
     curves = pd.DataFrame({k: v.daily["Performance per 100"] for k, v in views.items()})
     st.line_chart(curves, y_label="Performance per 100")
     ledger = pd.concat({k: v.daily for k, v in views.items()}, axis=1)
     ledger.columns = [" ".join(column) for column in ledger.columns]
+    for name, view in views.items():
+        ledger.loc[end, f"{name} XIRR since funding (%)"] = 100 * view.returns.xirr
     st.download_button("Download statement replay", ledger.to_csv(index_label="Date"), "statement_replay.csv",
                        "text/csv", key="statement_ledger", on_click="ignore")
+    snapshot = (account, opening, end, sha256(activity).digest(), sha256(prices).digest(), sample)
+    show_decisions(account, "fills", lambda: statement_decisions(fills, closes, opening, original),
+                   snapshot=snapshot, demo=sample)

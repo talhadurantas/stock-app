@@ -6,6 +6,7 @@ from math import fsum, isfinite
 import numpy as np
 import pandas as pd
 
+from cashflows import AccountReturn, account_return
 from currencies import Currencies, FX_TICKER, valuation_prices
 from orders import OrderBook, execute
 from sessions import Sessions
@@ -13,6 +14,22 @@ from transactions import (
     ACTIONS, BUY_AND_HOLD, CASH_ACTIONS, COLUMNS, LOG_COLUMNS, SELL_PERCENT, SESSIONS_PER_YEAR,
     MissingQuotes, PortfolioError, QuoteError, Trade, export_log, import_log, parse_log, quoted_symbols, symbol,
 )
+
+
+@dataclass(frozen=True)
+class ReplayInputs:
+    """The exact execution calendar and converted quotes that produced a result."""
+    sessions: Sessions
+    start: pd.Timestamp
+    initial_cash: float
+    cash_rate: float
+    currencies: Currencies
+    quotes: pd.DataFrame
+    marks: pd.DataFrame
+    report_fx: pd.Series
+    benchmark: pd.Series
+    exchange_rates: pd.Series
+    benchmark_closes: pd.DatetimeIndex
 
 
 @dataclass
@@ -28,6 +45,10 @@ class Backtest:
     currency: str
     no_orders: pd.DataFrame    # Includes earlier instructions used to form the opening book
     benchmark_closes: pd.DatetimeIndex  # Native observations, excluding carried marks
+    returns: AccountReturn
+    inputs: ReplayInputs
+    trades: tuple[Trade, ...]
+    history: pd.DataFrame      # Includes activity before a cropped reporting window
 
 
 def backtest(prices: pd.DataFrame, trades: list[Trade], benchmark: str, start, end,
@@ -73,16 +94,27 @@ def backtest(prices: pd.DataFrame, trades: list[Trade], benchmark: str, start, e
         raise MissingQuotes((bench,), f"No adjusted prices available for benchmark {bench}.")
     if benchmark_history.index[0] > calendar[0]:
         raise QuoteError(f"Portfolio sessions predate the available {bench} history. Choose a benchmark covering the funding date.")
-    book = OrderBook(trades, sessions)
     raw, marks, report_fx, benchmark_prices, exchange_rates = valuation_prices(prices, tickers, bench, calendar, currencies)
+    inputs = ReplayInputs(sessions, start, initial_cash, cash_rate, currencies, raw, marks,
+                          report_fx, benchmark_prices, exchange_rates, benchmark_history.index)
+    return replay(inputs, trades)
+
+
+def replay(inputs, trades):
+    """Reapply orders to an existing snapshot, even when the first order is skipped."""
+    sessions, start, currencies = inputs.sessions, inputs.start, inputs.currencies
+    calendar = sessions.days
+    raw, marks, report_fx = inputs.quotes, inputs.marks, inputs.report_fx
+    tickers = list(raw.columns)
+    book = OrderBook(trades, sessions)
     raw_rows = raw.itertuples(index=False, name=None) if tickers else (() for _ in calendar)
     mark_rows = marks.itertuples(index=False, name=None) if tickers else (() for _ in calendar)
-    cash, units = float(initial_cash), {}
+    cash, units = float(inputs.initial_cash), {}
     initial_fx = report_fx.iloc[0]
     shares = cash * initial_fx / 100.0  # Fund units. Deposits and withdrawals issue/redeem at the current value.
     unit_price = 100.0
     hold_cash, original_units = 100.0 / initial_fx, {}
-    cash_factor = (1 + cash_rate / 100) ** (1 / SESSIONS_PER_YEAR)
+    cash_factor = (1 + inputs.cash_rate / 100) ** (1 / SESSIONS_PER_YEAR)
     net_invested = cash * initial_fx
     prior_values, prior_cash = {}, net_invested
     daily, positions, accounts, contributions, snapshots = [], [], [], [], []
@@ -137,7 +169,7 @@ def backtest(prices: pd.DataFrame, trades: list[Trade], benchmark: str, start, e
                 event["External flow"], event["Fee"] = flow, fee
                 snapshots.append(event)
         except MissingQuotes as exc:
-            if pd.isna(exchange_rates.iloc[i]) and any(currencies.quote(t) != currencies.account for t in exc.tickers):
+            if pd.isna(inputs.exchange_rates.iloc[i]) and any(currencies.quote(t) != currencies.account for t in exc.tickers):
                 raise MissingQuotes((FX_TICKER,), f"No USD/TRY rate on or before {day.date()}.") from exc
             raise
         prior_values = {t: v * fx for t, v in values.items()}
@@ -158,7 +190,7 @@ def backtest(prices: pd.DataFrame, trades: list[Trade], benchmark: str, start, e
     ledger[["Portfolio", "Cash"]] *= scale
     if not includes_funding:
         ledger[BUY_AND_HOLD] *= 100 / ledger[BUY_AND_HOLD].iloc[0]
-    benchmark_window = benchmark_prices.reindex(ledger.index)
+    benchmark_window = inputs.benchmark.reindex(ledger.index)
     ledger["Benchmark"] = 100 * benchmark_window / benchmark_window.iloc[0]
     assets = pd.DataFrame(positions, index=ledger.index, columns=tickers, dtype=float).fillna(0) * scale
     account = pd.DataFrame(accounts, index=ledger.index, columns=[
@@ -179,10 +211,12 @@ def backtest(prices: pd.DataFrame, trades: list[Trade], benchmark: str, start, e
         events[["Sold", "Bought", "Cash after"]] *= scale
     if len(trades) > 1 and len(sessions.closes) > 1:
         # The opening order can span several sessions while other instructions are already trading.
-        passive = backtest(prices, trades[:1], bench, start, end, cash_rate, initial_cash=initial_cash,
-                           currencies=currencies, funding_date=first_order, valuation_symbols=shared)
+        passive = replay(inputs, trades[:1])
         ledger[BUY_AND_HOLD] = passive.ledger["Portfolio"]
         hold_carried = passive.carried
+    returns = account_return(calendar[0], inputs.initial_cash * initial_fx,
+                             zip(history["Executed"], history["External flow"]), ledger.index[-1],
+                             account.Balance.iloc[-1], history["Fee"].sum())
     return Backtest(ledger[["Portfolio", "Benchmark", "Cash", BUY_AND_HOLD]], assets, events, tuple(sorted(book.pending)),
                     carried, hold_carried, account, attribution, currencies.report, no_orders,
-                    ledger.index.intersection(benchmark_history.index))
+                    ledger.index.intersection(inputs.benchmark_closes), returns, inputs, tuple(trades), history)

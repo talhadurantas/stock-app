@@ -1,0 +1,89 @@
+"""Shared explanations for cash returns and single-trade comparisons."""
+
+from math import isfinite
+
+import streamlit as st
+
+
+def rate_text(rate):
+    if not isfinite(rate):
+        return "—"
+    return f"{rate:.2%}" if abs(rate) < 10_000 else f"{100 * rate:.2e}%"
+
+
+def return_note(account):
+    text = (f"XIRR is your annualized, money-weighted return from {account.start.date()} to {account.end.date()}. "
+            "It uses starting cash, dated deposits and withdrawals, and the final balance after fees. "
+            "A dash means a unique rate could not be verified.")
+    if (account.end - account.start).days < 365:
+        text += " Annualizing less than a year can magnify short-term changes."
+    return text
+
+
+def show_decisions(currency, key, calculate, *, snapshot=None, demo=False):
+    st.subheader("Decision impact")
+    st.caption("Each replay skips one original trade and its fee. Positive impact means the trade helped. "
+               "Opportunity cost is the extra money you would have kept by skipping it. "
+               "The effects can overlap, so don’t add the rows together.")
+    if key == "log":
+        st.caption("The replay includes earlier rows that set up your holdings. It recalculates later orders "
+                   "using the same prices and funding. Drawdowns cover the selected chart window.")
+    else:
+        st.caption("Later fills and booked cash income stay fixed. The ranking is independent of your selected skips.")
+
+    cache = "ranking_" + key
+    previous, table = st.session_state.get(cache, (None, None))
+    if previous != snapshot:
+        st.session_state.pop(cache, None)
+        table = None
+    if table is None:
+        if not demo and not st.button("Rank trades", key="rank_" + key):
+            return
+        with st.spinner("Replaying each trade from the original history…"):
+            table = calculate()
+        st.session_state[cache] = snapshot, table
+    if table.empty:
+        st.caption("There are no trades to compare through this date.")
+        return
+
+    reference = "Row" if key == "log" else "Line"
+    ranked = table[table.Status == "Ranked"]
+    default_index = 0
+    if not ranked.empty:
+        best, worst = ranked.iloc[0], ranked.iloc[-1]
+        if best.Impact > 0:
+            st.write(f"**Largest benefit** · {reference} {best[reference]} · {best.Trade} "
+                     f"added **{best.Impact:,.2f} {currency}** to the ending balance.")
+        if worst.Impact < 0:
+            default_index = int(worst.name)
+            st.write(f"**Largest opportunity cost** · {reference} {worst[reference]} · {worst.Trade} "
+                     f"left **{worst['Opportunity cost']:,.2f} {currency}** less at the end.")
+    available = table[table.Status != "Unavailable"]
+    if not available.empty:
+        columns = [reference, "Date", "Trade", "Status", "Impact", "Opportunity cost", "Balance if skipped",
+                   "Fees saved if skipped", "Drawdown change if skipped (pp)"]
+        names = {"Fees saved if skipped": "Fees saved", "Drawdown change if skipped (pp)": "Drawdown Δ (pp)"}
+        formats = {col: st.column_config.NumberColumn(names.get(col, col), format="%.2f") for col in columns[4:]}
+        st.dataframe(available[columns], column_config=formats, hide_index=True, width="stretch")
+        st.caption(f"Amounts in {currency}. A negative drawdown change means a deeper loss if skipped. "
+                   "Estimates use earlier closing prices and are excluded from the highlights.")
+        with st.expander("Inspect a trade"):
+            choices = available.set_index(reference)
+            selected = st.selectbox(f"{reference} to inspect", choices.index.tolist(), index=default_index,
+                                    format_func=lambda n: f"{reference} {n} · {choices.at[n, 'Trade']}",
+                                    key="inspect_" + key)
+            item = choices.loc[selected]
+            if item.Status == "Estimate":
+                st.caption("Estimate. " + item.Notes)
+            st.write(f"Skipping this trade would change investment gain before direct fees by "
+                     f"**{item['Before fees if skipped']:+,.2f} {currency}** and save "
+                     f"**{item['Fees saved if skipped']:,.2f} {currency}** in fees. "
+                     f"Ending balance would be **{item['Balance if skipped']:,.2f} {currency}**, "
+                     f"with an XIRR of **{rate_text(item['XIRR if skipped (%)'] / 100)}**. "
+                     f"Worst drawdown would change by **{item['Drawdown change if skipped (pp)']:+.2f} pp**.")
+    notes = table[table.Notes != ""]
+    if not notes.empty:
+        st.caption("Replay details and reasons for exclusions")
+        st.dataframe(notes[[reference, "Trade", "Status", "Notes"]], hide_index=True, width="stretch")
+    st.download_button("Decision analysis CSV", table.assign(Currency=currency).to_csv(index=False),
+                       f"{key}_decisions.csv", "text/csv", key="decisions_" + key, on_click="ignore")

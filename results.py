@@ -11,6 +11,8 @@ from matplotlib.ticker import PercentFormatter
 from analytics import (PERCENT_METRICS, active_returns, benchmark_stats, daily_returns, drawdown,
                        holding_breakdown, monthly_returns, rolling_metrics, stats)
 from charts import growth_chart
+from decision_view import rate_text, return_note, show_decisions
+from decisions import balance_changes, portfolio_decisions
 from transactions import BUY_AND_HOLD, export_log
 
 
@@ -161,9 +163,18 @@ def show_results(result, alternative, scenario_error, bench, cash_rate, risk_fre
         last_account = view.account.iloc[-1]
         account_rows.append({"Strategy": label, "Balance": last_account["Balance"],
                              "Net contributed": last_account["Net contributed"], "Investment gain": last_account["Investment gain"],
-                             "Cash": last_account["Cash"], "Fees in window": view.account["Fees"].sum()})
+                             "Cash": last_account["Cash"], "Fees in window": view.account["Fees"].sum(),
+                             "Fees since funding": view.returns.fees, "XIRR since funding": rate_text(view.returns.xirr)})
     st.dataframe(pd.DataFrame(account_rows).round(2), hide_index=True)
     st.caption(f"Amounts in {result.currency}. Net contributed includes starting cash and flows since funding, each valued on its own date.")
+    st.caption(return_note(result.returns))
+    if alternative is not None:
+        balance_detail = pd.DataFrame([balance_changes(result.returns, alternative.returns)])
+        st.markdown(f"**Why the balance changed** · Scenario minus original in {result.currency}")
+        st.dataframe(balance_detail.round(2), hide_index=True)
+        st.caption("The first three amounts add up to the change in balance. Fees use the exchange rate on the "
+                   "payment date. Investment change includes later trades, interest and currency movements.")
+    show_decisions(result.currency, "log", lambda: portfolio_decisions(result))
     with st.expander("Return by holding and worst drawdown", expanded=True):
         for label, view in run_views.items():
             detail = holding_breakdown(view).sort_values("Total return (pp)", ascending=False)
@@ -246,6 +257,8 @@ def show_results(result, alternative, scenario_error, bench, cash_rate, risk_fre
             f"Annual risk-free rate in {result.currency}: {risk_free_rate:.2%}.",
             f"Account amounts in {result.currency}. Performance per 100 is adjusted for external cash flows.",
             pd.DataFrame(account_rows).to_string(index=False),
+            return_note(result.returns),
+            *(["Scenario minus original", balance_detail.to_string(index=False)] if alternative is not None else []),
             *(label + " holding contributions (pp)\n" + holding_breakdown(view).to_string() for label, view in run_views.items()),
             *(["Scenario execution history\n" + alternative.executions.to_string(index=False)] if alternative is not None else []),
             *(["Scenario error: " + scenario_error] if scenario_error else []),
