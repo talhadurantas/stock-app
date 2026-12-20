@@ -14,6 +14,58 @@ OLD_EXPORT = b'Date,Action,Sell,Buy,Weights\n2024-01-08,Initial,,"AAA,BBB","40,4
 
 
 class InterfaceTests(unittest.TestCase):
+    def test_workspace_switch_preserves_settings_and_both_edited_logs(self):
+        app = AppTest.from_file(str(APP), default_timeout=30).run()
+        app.number_input(key="starting_cash").set_value(200.0)
+        app.number_input(key="cash_rate").set_value(3.5)
+        app.date_input(key="end_date").set_value(date(2024, 12, 31))
+        app.text_input(key="benchmark").set_value("QQQ")
+        app.selectbox(key="report_currency").set_value("TRY")
+        app.checkbox(key="log_chart").check()
+        app.checkbox(key="markers").uncheck()
+        app.toggle(key="compare_scenario").set_value(True).run()
+        app.number_input(key="hurdle_TRY").set_value(25.0)
+        app.session_state[app.data_editor[0].key] = {
+            "edited_rows": {0: {"Buy": "A,B,C"}}, "added_rows": [], "deleted_rows": [3]}
+        app.session_state[app.data_editor[1].key] = {
+            "edited_rows": {1: {"Skip": True}}, "added_rows": [], "deleted_rows": []}
+        app.run()
+        app.button(key="offline_demo").click().run()
+        self.assertEqual(app.metric[0].value, "+21.00 USD")
+        app.radio(key="workspace").set_value("Transaction log").run()
+        self.assertFalse(app.exception)
+        self.assertEqual(app.number_input(key="starting_cash").value, 200)
+        self.assertEqual(app.number_input(key="cash_rate").value, 3.5)
+        self.assertEqual(app.date_input(key="end_date").value, date(2024, 12, 31))
+        self.assertEqual(app.text_input(key="benchmark").value, "QQQ")
+        self.assertEqual(app.selectbox(key="report_currency").value, "TRY")
+        self.assertEqual(app.number_input(key="hurdle_TRY").value, 25.0)
+        self.assertTrue(app.checkbox(key="log_chart").value)
+        self.assertFalse(app.checkbox(key="markers").value)
+        self.assertTrue(app.toggle(key="compare_scenario").value)
+        self.assertEqual(len(app.data_editor[0].value), 3)
+        self.assertEqual(app.data_editor[0].value.iloc[0]["Buy"], "A,B,C")
+        self.assertTrue(app.data_editor[1].value.iloc[1]["Skip"])
+        self.assertEqual(len(app.data_editor[1].value), 4)
+
+    def test_examples_fund_every_order_including_the_tech_what_if(self):
+        from merhaba import EXAMPLES, table
+        from portfolio import backtest, parse_log
+
+        days = pd.bdate_range("2013-01-01", "2022-01-11")
+        for name, rows in EXAMPLES.items():
+            scenarios = [(), (2,)] if name == "Tech growth" else [()]
+            for skip in scenarios:
+                with self.subTest(name=name, skip=skip):
+                    trades = parse_log(table(rows), skip_rows=skip)
+                    tickers = {t for trade in trades for t in trade.buys}
+                    prices = pd.DataFrame(100., index=days, columns=sorted(tickers | {"SPY"}))
+                    result = backtest(prices, trades, "SPY", days[0], days[-1], 0)
+                    self.assertFalse(result.pending)
+                    self.assertTrue(result.no_orders.empty, result.no_orders)
+                    self.assertEqual(len(result.executions), len(trades))
+                    self.assertTrue((result.executions["Account bought"] > 0).all())
+
     def test_import_analyze_rerun_and_reject_a_bad_replacement(self):
         days = pd.to_datetime(["2024-01-08", "2024-01-09", "2024-01-10"])
         sample = pd.DataFrame({"AAA": [10, 11, 11], "BBB": [20, 22, 22], "SPY": [100]*3}, index=days)

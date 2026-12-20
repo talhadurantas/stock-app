@@ -135,6 +135,7 @@ class StatementResult:
     daily: pd.DataFrame
     holdings: dict
     cash: float
+    last_close_dates: dict[str, pd.Timestamp]
 
 
 def replay_statement(fills, closes, opening_cash, end, *, skipped=()):
@@ -149,7 +150,7 @@ def replay_statement(fills, closes, opening_cash, end, *, skipped=()):
             activities.setdefault(fill.day, []).append(fill)
     days = sorted(set(closes.loc[start:end].index) | activities.keys() | {end})
     cash, fund_units, nav = float(opening_cash), opening_cash / 100, 100.0
-    holdings, marks, records = {}, {}, []
+    holdings, marks, close_dates, records = {}, {}, {}, []
     for day in days:
         traded = set()
         flow = fees = 0.0
@@ -158,13 +159,12 @@ def replay_statement(fills, closes, opening_cash, end, *, skipped=()):
                 continue
             ticker, amount, qty = fill.ticker, fill.amount, fill.quantity
             if fill.action in ("Deposit", "Withdrawal"):
-                balance = cash + fsum(q * marks[t] for t, q in holdings.items())
+                invested = fsum(q * marks[t] for t, q in holdings.items())
                 if fund_units > 0:
-                    nav = balance / fund_units
+                    nav = (cash + invested) / fund_units
                 delta = amount if fill.action == "Deposit" else -amount
                 if nav <= 0:
                     raise PortfolioError(f"Activity line {fill.line}: cannot unitize a cash flow at zero equity.")
-                fund_units = max(0.0, fund_units + delta / nav)
                 cash += delta
                 flow += delta
             elif fill.action in ("Buy", "Sell"):
@@ -186,8 +186,12 @@ def replay_statement(fills, closes, opening_cash, end, *, skipped=()):
                 fees += amount
             if cash < -1e-8 or (ticker and holdings.get(ticker, 0) < -1e-10):
                 raise PortfolioError(f"Activity line {fill.line} ({fill.action} {ticker}): insufficient cash or shares.")
-            if abs(cash) < 1e-9:
+            if cash < 1e-9:
                 cash = 0.0
+            if fill.action in ("Deposit", "Withdrawal"):
+                # Reissue units at the pre-flow NAV. An empty account must have exactly
+                # zero units so a rounding residue cannot turn a withdrawal into a loss.
+                fund_units = (cash + invested) / nav
             if ticker in holdings and abs(holdings[ticker]) < 1e-10:
                 del holdings[ticker]
         observed = closes.loc[day].dropna().to_dict() if day in closes.index else {}
@@ -195,12 +199,17 @@ def replay_statement(fills, closes, opening_cash, end, *, skipped=()):
         if missing:
             raise PortfolioError(f"Missing unadjusted close for {', '.join(sorted(missing))} on {day.date()}.")
         marks.update(observed)
+        close_dates.update(dict.fromkeys(observed, day))
+        carried = ", ".join(f"{ticker} ({close_dates[ticker].date()})"
+                            for ticker in sorted(holdings.keys() - observed.keys()))
         balance = cash + fsum(q * marks[t] for t, q in holdings.items())
         if fund_units > 0:
             nav = balance / fund_units
-        records.append((day, balance, cash, flow, fees, nav))
-    daily = pd.DataFrame(records, columns=["Date", "Balance", "Cash", "External flow", "Fees", "Performance per 100"]).set_index("Date")
-    return StatementResult(daily, holdings, cash)
+        records.append((day, balance, cash, flow, fees, nav, carried))
+    daily = pd.DataFrame(records, columns=[
+        "Date", "Balance", "Cash", "External flow", "Fees", "Performance per 100", "Carried closes",
+    ]).set_index("Date")
+    return StatementResult(daily, holdings, cash, {t: close_dates[t] for t in holdings})
 
 
 def reconcile(result, expected):
