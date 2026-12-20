@@ -1,10 +1,12 @@
 import unittest
 from datetime import date
+from io import BytesIO
 from pathlib import Path
 from unittest.mock import patch
 
 import numpy as np
 import pandas as pd
+from streamlit.runtime.memory_media_file_storage import MemoryMediaFileStorage
 from streamlit.testing.v1 import AppTest
 
 from analytics import active_returns, benchmark_stats, drawdown, rolling_metrics, stats
@@ -135,6 +137,33 @@ class StatementTests(unittest.TestCase):
             self.assertTrue(any("differs" in w.value for w in app.warning))
             yahoo.assert_not_called()
 
+    def test_inspect_and_export_decisions_independently_of_selected_skips(self):
+        media = MemoryMediaFileStorage("/mock/media")
+        with patch("streamlit.testing.v1.app_test.MemoryMediaFileStorage", return_value=media):
+            app = AppTest.from_file(str(ROOT / "merhaba.py"), default_timeout=30).run()
+            app.button(key="offline_demo").click().run()
+            app.selectbox(key="inspect_fills").set_value(5).run()
+            self.assertFalse(app.exception)
+            summary = next(t.value for t in app.dataframe if "XIRR since funding" in t.value)
+            self.assertEqual(summary["XIRR since funding"].tolist(), ["449.02%", "812.37%"])
+            self.assertEqual(summary["Fees (USD)"].tolist(), [3, 2])
+            self.assertTrue(any("1,088.50 USD" in m.value and "812.37%" in m.value for m in app.markdown))
+
+            def exported(key):
+                content = media.get_file(Path(app.download_button(key=key).proto.url).name).content
+                return pd.read_csv(BytesIO(content))
+
+            rate = exported("statement_ledger")["What-if XIRR since funding (%)"]
+            self.assertEqual(rate.count(), 1)
+            self.assertAlmostEqual(rate.iloc[-1], 100 * (1.0885 ** (365 / 14) - 1))
+            table = exported("decisions_fills").set_index("Line")
+            self.assertEqual(table.at[5, "Fees saved if skipped"], 1)
+            self.assertEqual(table.at[5, "Opportunity cost"], 21)
+            self.assertIn("line 5", table.at[3, "Notes"])
+            app.multiselect[0].set_value([4, 5, 6]).run()
+            self.assertEqual(app.metric[0].value, "+11.50 USD")
+            pd.testing.assert_frame_equal(table, exported("decisions_fills").set_index("Line"))
+
     def test_earlier_close_warning_is_independent_of_reconciliation_and_survives_navigation(self):
         app = AppTest.from_file(str(ROOT / "merhaba.py"), default_timeout=30).run()
         app.button(key="offline_demo").click().run()
@@ -160,6 +189,9 @@ class StatementTests(unittest.TestCase):
             self.assertAlmostEqual(prices.at["DEMO.IS", "Price per share (USD)"], 9.90)
 
         check_estimate()
+        app.button(key="rank_fills").click().run()
+        ranks = next(d.value for d in app.dataframe if "Impact" in d.value)
+        self.assertTrue((ranks.Status == "Estimate").all())
         app.radio(key="workspace").set_value("Transaction log").run()
         app.radio(key="workspace").set_value("Brokerage statement").run()
         check_estimate()
@@ -168,6 +200,7 @@ class StatementTests(unittest.TestCase):
         self.assertFalse(app.metric)
         app.file_uploader(key="statement_closes.csv").upload("new.csv", contents("closes.csv"), "text/csv").run()
         self.assertFalse(app.warning)
+        self.assertFalse(any("Impact" in d.value for d in app.dataframe))
         self.assertEqual(app.metric[0].value, "+21.00 USD")
         app.file_uploader(key="statement_closes.csv").set_value(None).run()
         self.assertFalse(app.metric)

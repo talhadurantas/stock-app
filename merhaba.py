@@ -161,6 +161,7 @@ def restore_project(filename, content):
     state.scenario_version = state.get("scenario_version", 0) + 1
     state.scenario_was_open = alternate is not None
     state.pop("analysis", None)
+    state.pop("ranking_log", None)
     state.pop("project_error", None)
     state.last_opened_project = filename
 
@@ -276,9 +277,10 @@ def main():
     variant_signature = None if alternate is None else (export_log(alternate), tuple(sorted(skipped_rows(alternate))))
     price_bytes = uploaded_prices.getvalue() if uploaded_prices is not None else None
     price_digest = sha256(price_bytes).digest() if price_bytes is not None else None
-    signature = (4, export_log(edited), variant_signature, price_digest, *settings.values())
+    signature = (5, export_log(edited), variant_signature, price_digest, *settings.values())
     if st.button("Run analysis", key="run", type="primary", disabled=error is not None):
         st.session_state.pop("analysis", None)
+        st.session_state.pop("ranking_log", None)
         try:
             with st.spinner("Loading adjusted prices and replaying transactions…"):
                 snapshot = read_price_history(price_bytes) if price_bytes is not None else None

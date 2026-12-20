@@ -82,7 +82,12 @@ def main():
         frame.get_by_role("button", name="Try the offline statement demo").click()
         expect(frame.get_by_text("Original cash and all share quantities match the closing statement.")).to_be_visible()
         expect(frame.get_by_text("+21.00 USD", exact=True)).to_be_visible()
-        print("Offline statement matched; skipped sale changed closing equity by +21.00 USD.", flush=True)
+        drawdown = frame.locator('[data-testid="stMetric"]').filter(has_text="Change in worst drawdown")
+        expect(drawdown.get_by_text("-2.48 pp", exact=True)).to_be_visible()
+        expect(frame.get_by_text(re.compile(r"Change before fees .*20\.00 USD .*Fees saved 1\.00 USD"))).to_be_visible()
+        expect(frame.get_by_text(re.compile(r"Largest opportunity cost .*Line 5 .*21\.00 USD"))).to_be_visible()
+        expect(frame.get_by_text(re.compile("^XIRR is your annualized"))).to_be_visible()
+        print("Offline sale explained by 20.00 USD before fees and 1.00 USD saved, with -2.48 pp drawdown change.", flush=True)
         frame.get_by_text("Transaction log", exact=True).click()
         cash = table([("2024-03-04", "Initial", "", "", ""),
                       ("2024-03-05", "Deposit", "", "", ""),
@@ -94,18 +99,24 @@ def main():
         print("Flat-market cash/fee comparison:", result, flush=True)
         frame.get_by_text("Brokerage statement", exact=True).click()
         expect(frame.get_by_role("heading", name="Price freshness")).to_be_visible(timeout=15_000)
+        expect(frame.get_by_text("Decision analysis CSV", exact=True)).to_be_visible()
         frame.get_by_text("Transaction log", exact=True).click()
         expect(frame.get_by_text(re.compile("^Scenario minus original:"))).to_have_text(result, timeout=20_000)
         expect(frame.get_by_role("spinbutton", name="Starting cash")).to_have_value("1000.00")
         print("Workspace round trip preserved the balance, edited scenario and result.", flush=True)
         tech = replay(frame, table(EXAMPLES["Tech growth"]), 2, date(2013,1,1), date(2024,12,31), 100, 4.5, name="tech")
         expect(frame.get_by_text(re.compile("placed no orders"))).to_have_count(0)
+        frame.get_by_role("button", name="Rank trades", exact=True).click()
+        expect(frame.get_by_text("Decision analysis CSV", exact=True)).to_be_visible(timeout=30_000)
+        frame.get_by_text("Inspect a trade", exact=True).click()
+        expect(frame.get_by_text(re.compile("^Skipping this trade would change"))).to_be_visible()
         print("Tech growth, skip the 2017 switch, through 2024-12-31:", tech, flush=True)
         mixed = table([("2024-03-04", "Initial", "", "AAPL,THYAO.IS", "40,40"),
                        ("2024-03-06", "Fee", "", "", "")])
         mixed.loc[1, "Amount"] = "10"
         lira = replay(frame, mixed, 2, date(2024,3,4), date(2024,3,6), 1000, 0, name="istanbul", report="TRY")
         expect(frame.get_by_text(re.compile("^Amounts in TRY"))).to_be_visible()
+        expect(frame.get_by_text("Decision analysis CSV", exact=True)).to_have_count(0)
         assert lira.startswith("Scenario minus original: +"), lira
         # Only the local fixture server has immutable prices. Yahoo can revise history.
         if urlparse(APP_URL).hostname in ("localhost", "127.0.0.1"):

@@ -39,6 +39,22 @@ Choose **Run analysis**. Both versions use one quote snapshot, starting balance,
 
 Use **Save and reopen comparisons** to download both editable logs, skipped rows and financial settings as one JSON file. Open that file to resume in another session and run the analysis against available quotes. Daily CSVs and reports preserve results for a particular run.
 
+## Which trades helped?
+
+After running a log or uploading a statement, select **Rank trades** under **Decision impact**. The offline demo runs this step automatically. **Inspect a trade** shows what the ending balance, fees and annualized return would have been without it. **Decision analysis CSV** includes the comparisons, currency, drawdown changes and reasons for exclusions.
+
+Each replay skips one original trade and its fee. A log row can cover several orders on different exchanges. The replay removes them together and recalculates later instructions with the same prices, trading calendar and starting cash. A statement replay keeps later fills and cash income fixed, including booked dividends. It applies splits to the remaining shares.
+
+- **Impact** is the original ending balance minus the balance without the trade. A positive number means the trade helped. **Opportunity cost** is the extra money available if you had skipped it, or zero if skipping did not help. The replays overlap, so adding the impacts can double count the same price move.
+- **Drawdown change if skipped** compares the two worst drawdowns over the displayed period. A negative change means a deeper decline. A trade that needs an earlier ending price in either history is marked as an estimate and stays out of the highlights. An impossible later sale or withdrawal explains why the comparison is unavailable.
+- **Why the balance changed** separates the effect of net funding, direct fees and the remaining investment change. Fees use their value on the payment date. Subsequent changes in interest, exchange rates and trade sizes are part of investment change. In the demo, skipping line 5 keeps two shares sold at USD 110 until the USD 120 close. The extra USD 20 and USD 1 saved fee raise the ending balance by USD 21. The worst drawdown deepens by 2.48 percentage points.
+
+## How did my own money perform?
+
+**XIRR since funding** is an annualized money-weighted return. Starting cash and deposits are investor outflows. Withdrawals and the final account value are inflows. The calculation uses actual days divided by 365 and combines payments on the same date. Trading, interest, dividends and fees already affect account value. The log uses the first valuation session for opening cash and the execution-day exchange rate for each payment. Statements use the first activity date for opening cash and UTC dates for flows.
+
+Changing the chart start leaves earlier cash flows in XIRR and the decision replays. Performance per 100 measures the selected window with external funding changes removed. Short histories can produce extreme annualized numbers. A dash means there are too few distinct cash-flow dates or the calculation could not verify a unique rate. The statement replay CSV records XIRR in percent on the last date.
+
 ## Use your existing transaction CSV
 
 The original five columns still work. Optional columns are `Sell %`, `Amount`, and `Fee`. Downloads include the optional columns you used. Input column order can vary. Quote fields containing commas.

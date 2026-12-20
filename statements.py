@@ -5,6 +5,7 @@ from math import fsum, isclose, isfinite
 
 import pandas as pd
 
+from cashflows import AccountReturn, account_return
 from currencies import SUPPORTED
 from transactions import PortfolioError, csv_rows, parse_date, symbol
 
@@ -136,11 +137,15 @@ class StatementResult:
     holdings: dict
     cash: float
     last_close_dates: dict[str, pd.Timestamp]
+    returns: AccountReturn
 
 
 def replay_statement(fills, closes, opening_cash, end, *, skipped=()):
-    if not isfinite(opening_cash) or opening_cash < 0:
-        raise PortfolioError("Opening cash must be finite and nonnegative.")
+    return replay_timeline(statement_timeline(fills, closes, end), opening_cash, skipped=skipped)
+
+
+def statement_timeline(fills, closes, end):
+    """Prepare the same dated fills and marks once for all single-trade replays."""
     start = fills[0].day
     if end < start:
         raise PortfolioError("The balance date precedes the first activity.")
@@ -148,13 +153,21 @@ def replay_statement(fills, closes, opening_cash, end, *, skipped=()):
     for fill in fills:
         if fill.day <= end:
             activities.setdefault(fill.day, []).append(fill)
-    days = sorted(set(closes.loc[start:end].index) | activities.keys() | {end})
+    quotes = {day: {t: price for t, price in zip(closes.columns, prices) if pd.notna(price)}
+              for day, *prices in closes.loc[start:end].itertuples(name=None)}
+    days = sorted(quotes.keys() | activities.keys() | {end})
+    return [(day, activities.get(day, ()), quotes.get(day, {})) for day in days]
+
+
+def replay_timeline(timeline, opening_cash, *, skipped=()):
+    if not isfinite(opening_cash) or opening_cash < 0:
+        raise PortfolioError("Opening cash must be finite and nonnegative.")
     cash, fund_units, nav = float(opening_cash), opening_cash / 100, 100.0
     holdings, marks, close_dates, records = {}, {}, {}, []
-    for day in days:
+    for day, activity, observed in timeline:
         traded = set()
         flow = fees = 0.0
-        for fill in activities.get(day, []):
+        for fill in activity:
             if fill.line in skipped:
                 continue
             ticker, amount, qty = fill.ticker, fill.amount, fill.quantity
@@ -194,7 +207,6 @@ def replay_statement(fills, closes, opening_cash, end, *, skipped=()):
                 fund_units = (cash + invested) / nav
             if ticker in holdings and abs(holdings[ticker]) < 1e-10:
                 del holdings[ticker]
-        observed = closes.loc[day].dropna().to_dict() if day in closes.index else {}
         missing = traded.intersection(holdings).difference(observed)
         if missing:
             raise PortfolioError(f"Missing unadjusted close for {', '.join(sorted(missing))} on {day.date()}.")
@@ -209,7 +221,9 @@ def replay_statement(fills, closes, opening_cash, end, *, skipped=()):
     daily = pd.DataFrame(records, columns=[
         "Date", "Balance", "Cash", "External flow", "Fees", "Performance per 100", "Carried closes",
     ]).set_index("Date")
-    return StatementResult(daily, holdings, cash, {t: close_dates[t] for t in holdings})
+    returns = account_return(daily.index[0], opening_cash, daily["External flow"].items(), daily.index[-1],
+                             daily.Balance.iloc[-1], daily.Fees.sum())
+    return StatementResult(daily, holdings, cash, {t: close_dates[t] for t in holdings}, returns)
 
 
 def reconcile(result, expected):
