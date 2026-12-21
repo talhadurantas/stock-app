@@ -1,7 +1,7 @@
-streamlit==1.67.0
-yfinance==1.8.0
-pandas==3.1.1
-numpy==2.3.5
-matplotlib==3.10.8
 altair==6.3.0
 exchange-calendars==4.13.3
+matplotlib==3.10.8
+numpy==2.3.5
+pandas==3.1.1
+streamlit==1.67.0
+yfinance==1.8.0
