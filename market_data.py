@@ -98,6 +98,9 @@ def analyze_scenarios(trades, scenario, benchmark, start, end, cash_rate, initia
                     raise QuoteError(f"The uploaded history ends on {supplied_through.date()}. "
                                      "Select an earlier end date or supply later prices.")
             primary = original
+            # Preserve the final input after any missing-quote retry, including
+            # scenario-only symbols, pre-funding benchmark marks and FX rates.
+            primary.source_prices = prices.reindex(columns=tickers).dropna(how="all")
             alternative = None
             if scenario is not None:
                 alternative = backtest(prices, scenario, benchmark, start, end, cash_rate, **settings)

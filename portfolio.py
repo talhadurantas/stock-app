@@ -49,6 +49,7 @@ class Backtest:
     inputs: ReplayInputs
     trades: tuple[Trade, ...]
     history: pd.DataFrame      # Includes activity before a cropped reporting window
+    source_prices: pd.DataFrame | None = None  # Native closing prices for an offline replay
 
 
 def backtest(prices: pd.DataFrame, trades: list[Trade], benchmark: str, start, end,

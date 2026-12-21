@@ -17,6 +17,38 @@ Use `python3` in the first command if it already points to Python 3.12. Streamli
 
 You can switch between **Transaction log** and **Brokerage statement** during a session. Your edits, settings, skipped trades and uploads will still be there when you return. Use the remove button next to a retained file to clear it. Save a comparison before leaving the session. Opening a saved comparison clears any previous price attachment so you can supply the correct history.
 
+## Save an offline project
+
+Choose **Save offline project** after a successful analysis or statement replay. Open **Save and reopen comparisons** in either workspace, upload the JSON file and click **Open**. The app switches to the saved workspace and recalculates using the included data. A local installation can replay these files with no internet connection after installing the dependencies. The hosted app still needs an internet connection.
+
+| Project | Included in the JSON |
+| --- | --- |
+| Transaction log | Original log, optional scenario and skips, financial and chart settings, native adjusted prices, benchmark, FX and last valuation date |
+| Brokerage statement | Account currency, starting cash, activity, unadjusted closes, closing balances and skipped fills |
+
+Reopened logs use **Adjusted-close CSV** with the embedded price history attached. The saved date limits the replay. To update prices or add new tickers, replace the price file or select Yahoo Finance and run the analysis again. The smaller **Save both logs and settings** download still works if you prefer to supply prices separately.
+
+The JSON contains readable financial data. Keep it private. Remove personal fields before uploading any file to the hosted app. The broker converter saves the normalized activity in the project and omits unrelated broker fields. Other statement CSVs are stored as supplied.
+
+## Import brokerage activity
+
+1. Select **Brokerage statement → Broker CSV**. Enter the account currency and the cash balance immediately before the first activity. Start with an all-cash account.
+2. Choose your format and upload one UTF-8 file. Choose the time zone for timestamps without an offset. Explicit offsets take precedence. Review the UTC dates, prices, quantities, fees and FX in the preview.
+3. Choose **Use this activity for the replay**. Attach independent unadjusted closes and closing balances using the existing templates. The app checks the original account before showing the comparison. You can also download just the converted activity.
+4. Use **Jump to** in the sidebar to reach reconciliation, skipped trades, price freshness or the trade ranking. In the transaction log, the shortcuts lead to the editor, returns, account, ranking and exports.
+
+### English or Turkish CSV
+
+Use comma, semicolon or tab separators. Check **Number format** and **Match spreadsheet columns**. Supply a timestamp with time in ISO or day-first format, and an action. Buys and sales need a symbol, quantity, price and currency. Trade fees are positive amounts in account currency. A blank fee means zero. Foreign trades need the booked account currency per unit of quote currency. Deposits, withdrawals, fees and dividends use Amount. Splits use Quantity as the share ratio. Currency codes are USD or TRY, with TL also accepted for TRY.
+
+Try the [fictional Turkish export](examples/broker/turkish.csv) with USD, zero opening cash, Europe/Istanbul, decimal commas and the [example closes](examples/statement/closes.csv) and [balances](examples/statement/balances.csv). Skipping line 5 adds USD 21. This is a spreadsheet importer. Midas PDF statements need conversion to the supported columns first.
+
+### Interactive Brokers Flex
+
+Use one [Trades section](https://ibkrguides.com/reportingreference/reportguide/tradesfq.htm) at execution level, one account and one currency. Match the [sample Flex CSV](examples/broker/flex.csv). Use a combined DateTime such as `20240702;154000`, a negative IBCommission for a charge and a unique TradeID per fill. Only regular stock executions in the account currency are supported. Other asset classes, combined report sections, orders, separate taxes, commission rebates and non-unit multipliers require review. A trades-only file omits cash movements. To include them, download the converted activity, add those rows, then use **Upload my CSVs**.
+
+The importer rejects unsupported activity and duplicate execution IDs. Without IDs it flags repeated fills for review and keeps each row. Conversion preserves source line numbers, including blank lines. Never include subtotals or canceled orders.
+
 ## Replay a brokerage statement
 
 Select **Try the offline statement demo** or open the [synthetic example](https://stock-app-drkienpnjsbecpxcxo3ina.streamlit.app/?demo=statement). The included activity, unadjusted closing prices and closing statement are fictional and run locally without a quote download. On July 16 the example holds two US shares, 15 Istanbul shares and USD 679.00 in cash. Skipping the July 8 sale changes the ending balance from USD 1,067.50 to USD 1,088.50.
@@ -116,3 +148,7 @@ The offline tests cover portfolio and buy-and-hold accounting, trade execution, 
 ## Streamlit Community Cloud
 
 This project runs from `merhaba.py` on the `main` branch. The supporting Python modules and `requirements.txt` live alongside it. [Open the portfolio app](https://stock-app-drkienpnjsbecpxcxo3ina.streamlit.app)
+
+The sidebar shows a build identifier calculated from the app modules, dependencies file and example CSVs. The browser test waits up to five minutes for that build before verifying the demo. This catches a previous version still serving requests after a merge.
+
+**Monitor deployed portfolio** runs daily at 06:17 UTC and can also be started from GitHub Actions. It checks the build, example reconciliation, USD 21 impact, fee attribution, drawdown, ranking and offline project controls without contacting Yahoo Finance. A failed check appears in Actions. To run it locally with Chrome and Playwright installed, use `PYTHONPATH=. python tests/smoke_release.py --monitor`. Set `PORTFOLIO_APP_URL` to point to a local server instead of the public site.

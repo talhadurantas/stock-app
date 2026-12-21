@@ -1,0 +1,27 @@
+name: Monitor deployed portfolio
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 6 * * *"
+
+permissions:
+  contents: read
+
+jobs:
+  monitor:
+    name: Verify public app version and example
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: python -m pip install playwright==1.56.0
+      - run: python tests/smoke_release.py --monitor
+        env:
+          PYTHONPATH: .

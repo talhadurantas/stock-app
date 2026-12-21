@@ -2,20 +2,22 @@
 
 import os
 import re
+import sys
 import time
 from datetime import date
 from urllib.parse import urlparse
 
 from playwright.sync_api import expect, sync_playwright
 
-from merhaba import EXAMPLES, table
-from projects import duplicate_log, save_project
+from release import build_id
 
 
 APP_URL = os.environ.get("PORTFOLIO_APP_URL", "https://stock-app-drkienpnjsbecpxcxo3ina.streamlit.app/")
 
 
 def live_frame(page):
+    expected = f"App build {build_id()}"
+    last_seen = "No version reported"
     page.goto(APP_URL, wait_until="domcontentloaded", timeout=90_000)
     deadline = time.monotonic() + 300
     refresh_at = time.monotonic() + 40
@@ -23,7 +25,12 @@ def live_frame(page):
     while time.monotonic() < deadline:
         for frame in page.frames:
             if frame.get_by_role("button", name="Try the offline statement demo").count():
-                return frame
+                if frame.get_by_text(expected, exact=True).count():
+                    print(f"Deployment matched {expected}", flush=True)
+                    return frame
+                labels = frame.get_by_text(re.compile("^App build ")).all_text_contents()
+                if labels:
+                    last_seen = labels[0]
             wake = frame.get_by_role("button", name="Yes, get this app back up!")
             if not woke and wake.count() and wake.is_visible():
                 wake.click()
@@ -33,10 +40,11 @@ def live_frame(page):
                 refresh_at = time.monotonic() + 40
                 break
         page.wait_for_timeout(1500)
-    raise AssertionError("The deployed app did not show the scenario controls within five minutes.")
+    raise AssertionError(f"After five minutes, expected {expected} at {APP_URL}. Last observed {last_seen}.")
 
 
 def replay(frame, original, skip, start, end, initial, rate, *, name, report="USD"):
+    from projects import duplicate_log, save_project
     variant = duplicate_log(original)
     variant.loc[skip - 1, "Skip"] = True
     settings = dict(start_date=start, end_date=end, benchmark="SPY", cash_rate=rate, starting_cash=initial,
@@ -87,7 +95,14 @@ def main():
         expect(frame.get_by_text(re.compile(r"Change before fees .*20\.00 USD .*Fees saved 1\.00 USD"))).to_be_visible()
         expect(frame.get_by_text(re.compile(r"Largest opportunity cost .*Line 5 .*21\.00 USD"))).to_be_visible()
         expect(frame.get_by_text(re.compile("^XIRR is your annualized"))).to_be_visible()
+        expect(frame.get_by_role("button", name="Save offline project")).to_be_visible()
+        expect(frame.get_by_role("link", name="Trade ranking")).to_have_attribute("href", "#decision-impact")
+        expect(frame.get_by_text("Broker CSV", exact=True)).to_be_visible()
         print("Offline sale explained by 20.00 USD before fees and 1.00 USD saved, with -2.48 pp drawdown change.", flush=True)
+        if "--monitor" in sys.argv:
+            browser.close()
+            return
+        from merhaba import EXAMPLES, table
         frame.get_by_text("Transaction log", exact=True).click()
         cash = table([("2024-03-04", "Initial", "", "", ""),
                       ("2024-03-05", "Deposit", "", "", ""),

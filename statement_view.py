@@ -8,9 +8,11 @@ import pandas as pd
 import streamlit as st
 
 from analytics import drawdown
+from broker_view import broker_activity
 from currencies import SUPPORTED
 from decision_view import rate_text, return_note, show_decisions
 from decisions import statement_breakdown, statement_decisions
+from offline import PRIVACY, save_statement_snapshot
 from statements import read_balances, read_closes, read_fills, reconcile, replay_statement
 from transactions import PortfolioError
 from uploads import session_upload
@@ -23,6 +25,15 @@ FILES = {"fills.csv": "Activity CSV", "closes.csv": "Unadjusted closes CSV", "ba
 def open_demo():
     st.session_state.workspace = "Brokerage statement"
     st.session_state.statement_source = "Synthetic example"
+
+
+def statement_key(name, version):
+    return "statement_" + name + (f"_{version}" if version else "")
+
+
+def skip_key(activity, end, sample=False):
+    selection = "demo" if sample else f"{sha256(activity).hexdigest()[:20]}_{end.date()}"
+    return "skip_fills_" + selection
 
 
 def show_price_freshness(views, closes, end, account):
@@ -54,7 +65,7 @@ def show_price_freshness(views, closes, end, account):
 
 def show_statement():
     st.subheader("Brokerage statement replay")
-    source = st.radio("Statement source", ["Synthetic example", "Upload my CSVs"], horizontal=True,
+    source = st.radio("Statement source", ["Synthetic example", "Upload my CSVs", "Broker CSV"], horizontal=True,
                       key="statement_source", persist_state="session")
     sample = source == "Synthetic example"
     with st.expander("CSV templates and conventions"):
@@ -80,12 +91,23 @@ def show_statement():
                                   key="statement_opening", persist_state="session")
         st.caption("Start with an all-cash account or include activity from inception. Supply a single cash "
                    "balance and the FX actually booked for foreign trades.")
-        uploads = [session_upload(label, "statement_" + name) for name, label in FILES.items()]
-        if any(file is None for file in uploads):
+        version = st.session_state.get("statement_version", 0)
+        broker = source == "Broker CSV"
+        if broker:
+            activity = broker_activity(account)
+            st.caption("Supply the unadjusted closing prices and an independent closing statement using the templates above.")
+        else:
+            file = session_upload(FILES["fills.csv"], statement_key("fills.csv", version))
+            activity = file.getvalue() if file is not None else None
+        uploads = [session_upload(FILES[name], statement_key(name, version)) for name in ("closes.csv", "balances.csv")]
+        if activity is None or any(file is None for file in uploads):
             st.session_state.pop("ranking_fills", None)
             st.info("Upload activity, daily closes and closing balances to check the original account.")
             return
-        activity, prices, balances = [file.getvalue() for file in uploads]
+        prices, balances = [file.getvalue() for file in uploads]
+    synthetic = sample or activity == st.session_state.get("statement_example")
+    if synthetic and not sample:
+        st.info("This saved project uses fictional activity from the offline example.")
     try:
         fills = read_fills(activity, account)
         closes = read_closes(prices, fills, account)
@@ -108,13 +130,16 @@ def show_statement():
     def label(line):
         fill = choices[line]
         return f"Line {line} · {fill.stamp:%Y-%m-%d %H:%M} UTC · {fill.action} {fill.quantity:g} {fill.ticker} at {fill.price:g} {fill.currency}"
-    st.subheader("What if I skipped a trade?")
+    st.subheader("What if I skipped a trade?", anchor="skip-trades")
     # The same example bytes uploaded by a user should start with no skips.
-    selection = "demo" if sample else f"{sha256(activity).hexdigest()[:20]}_{end.date()}"
-    skipped = st.multiselect("Skip filled trades", list(choices), default=[5] if sample else [], format_func=label,
-                             key="skip_fills_" + selection, persist_state="session")
+    skipped = st.multiselect("Skip filled trades", list(choices), default=[5] if sample else None, format_func=label,
+                             key=skip_key(activity, end, sample), persist_state="session")
     st.caption("Skipping a fill also skips its fee. Other trades keep their recorded quantities, prices and FX. "
                "Cash income stays as booked. Daily performance adjusts for deposits and withdrawals.")
+    st.download_button("Save offline project",
+                       save_statement_snapshot(account, opening, activity, prices, balances, skipped, synthetic),
+                       "statement_project.json", "application/json", key="offline_statement", on_click="ignore",
+                       help="Includes activity, closing prices, balances, opening cash and skipped trades. " + PRIVACY)
     views = {"Original": original}
     try:
         if skipped:
@@ -160,3 +185,4 @@ def show_statement():
     snapshot = (account, opening, end, sha256(activity).digest(), sha256(prices).digest(), sample)
     show_decisions(account, "fills", lambda: statement_decisions(fills, closes, opening, original),
                    snapshot=snapshot, demo=sample)
+    return True

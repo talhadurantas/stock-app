@@ -1,0 +1,3 @@
+TradeID,AssetClass,LevelOfDetail,DateTime,Symbol,BuySell,Quantity,TradePrice,CurrencyPrimary,IBCommission,IBCommissionCurrency,Taxes
+1001,STK,EXECUTION,20240702;154000,DEMO,BUY,4,100,USD,-1,USD,0
+1002,STK,EXECUTION,20240708;123500,DEMO,SELL,-2,110,USD,-1,USD,0
