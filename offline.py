@@ -1,0 +1,114 @@
+"""Portable, data-only JSON projects. Reopen using local inputs, never a network fallback."""
+
+import json
+from dataclasses import dataclass
+
+import pandas as pd
+
+from market_data import read_price_history
+from projects import FORMAT, read_project, save_project
+from statements import read_balances, read_closes, read_fills, replay_statement
+from transactions import PortfolioError, parse_log, symbol
+
+
+OFFLINE = "portfolio-visualizer-offline"
+CHARTS = ("markers", "shade", "rolling_benchmark", "log_chart")
+PRIVACY = "This file contains readable financial data. Keep it private."
+
+
+@dataclass
+class LogProject:
+    original: pd.DataFrame
+    scenario: pd.DataFrame | None
+    settings: dict
+    prices: bytes | None = None
+    charts: dict | None = None
+    last_session: pd.Timestamp | None = None
+
+
+@dataclass
+class StatementProject:
+    account: str
+    opening: float
+    files: dict
+    skipped: list
+    end: pd.Timestamp
+    synthetic: bool
+
+
+def encode(payload):
+    return json.dumps(payload, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode()
+
+
+def save_log_snapshot(original, scenario, settings, charts, result):
+    # Retain native closes rather than converted position values, so edits and
+    # skipped trades still replay using the same market observations.
+    prices = result.source_prices.copy()
+    prices.index = pd.DatetimeIndex(prices.index).tz_localize(None).normalize()
+    prices = prices.sort_index().loc[:result.returns.end]
+    prices = prices.rename_axis(index="Date", columns="Ticker").stack().dropna()
+    text = prices.rename("Adjusted close").to_csv(date_format="%Y-%m-%d")
+    return encode({"format": OFFLINE, "version": 1, "workspace": "log",
+                   "comparison": json.loads(save_project(original, scenario, settings)),
+                   "charts": {k: charts[k] for k in CHARTS}, "prices": text,
+                   "last_session": result.returns.end.date().isoformat()})
+
+
+def save_statement_snapshot(account, opening, activity, prices, balances, skipped, synthetic):
+    return encode({"format": OFFLINE, "version": 1, "workspace": "statement",
+                   "account": account, "opening": opening, "skipped": skipped, "synthetic": synthetic,
+                   "fills.csv": activity.decode("utf-8-sig"), "closes.csv": prices.decode("utf-8-sig"),
+                   "balances.csv": balances.decode("utf-8-sig")})
+
+
+def _statement(payload):
+    files = {key: payload[key].encode() for key in ("fills.csv", "closes.csv", "balances.csv")}
+    account, opening = payload["account"], payload["opening"]
+    skipped, synthetic = payload["skipped"], payload["synthetic"]
+    if type(opening) not in (int, float) or type(synthetic) is not bool:
+        raise PortfolioError("Invalid opening cash or example flag in the statement project.")
+    fills = read_fills(files["fills.csv"], account)
+    closes = read_closes(files["closes.csv"], fills, account)
+    end, _ = read_balances(files["balances.csv"])
+    allowed = {f.line for f in fills if f.day <= end and f.action in ("Buy", "Sell")}
+    if (not isinstance(skipped, list) or any(type(n) is not int or n not in allowed for n in skipped)
+            or len(set(skipped)) != len(skipped)):
+        raise PortfolioError("The project skips an unknown, repeated or non-trade line.")
+    replay_statement(fills, closes, opening, end)
+    return StatementProject(account, float(opening), files, skipped, end, synthetic)
+
+
+def open_project(content):
+    """Validate every attachment before replacing the user's current workspace."""
+    try:
+        obj = json.loads(content.decode("utf-8-sig"))
+        if not isinstance(obj, dict):
+            raise PortfolioError("Select a saved Portfolio Visualizer project.")
+        if obj.get("format") == FORMAT:
+            return LogProject(*read_project(content))
+        if obj.get("format") != OFFLINE or type(obj.get("version")) is not int or obj["version"] != 1:
+            raise PortfolioError("Unsupported offline project format or version.")
+        if obj["workspace"] == "statement":
+            return _statement(obj)
+        if obj["workspace"] != "log":
+            raise PortfolioError("Unknown project workspace.")
+        original, scenario, settings = read_project(encode(obj["comparison"]))
+        parse_log(original)
+        charts = {k: obj["charts"][k] for k in CHARTS}
+        if not all(type(value) is bool for value in charts.values()):
+            raise PortfolioError("Invalid chart settings.")
+        prices = obj["prices"].encode()
+        history = read_price_history(prices)
+        if symbol(settings["benchmark"]) not in history:
+            raise PortfolioError("The offline project has no prices for its benchmark.")
+        last = pd.Timestamp(obj["last_session"])
+        if (pd.isna(last) or last.tz is not None or last != last.normalize()
+                or not settings["start_date"] <= last.date() <= settings["end_date"]
+                or history.index.max() > last):
+            raise PortfolioError("The snapshot does not match the saved dates.")
+        settings["price_source"] = "Adjusted-close CSV"
+        return LogProject(original, scenario, settings, prices, charts, last)
+    except PortfolioError:
+        raise
+    except (ValueError, KeyError, TypeError, AttributeError, OverflowError, RecursionError) as exc:
+        raise PortfolioError("Could not open this project. Use a JSON file saved by this app.") from exc

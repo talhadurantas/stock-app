@@ -238,6 +238,7 @@ def show_results(result, alternative, scenario_error, bench, cash_rate, risk_fre
                 st.caption(f"{title} best day {changes.idxmax().date()} · worst day {changes.idxmin().date()}")
         st.caption(f"Risk metrics use 252 sessions per year and a {risk_free_rate:.2%} annual risk-free assumption in {result.currency}. A dash indicates an undefined metric.")
     risk_charts(result, bench, compare_rolling, risk_free_rate)
+    st.subheader("Exports", anchor="exports")
     with st.expander("Download results"):
         out = ledger[list(PERFORMANCE_NAMES)].rename(columns=PERFORMANCE_NAMES).copy()
         out["Portfolio Daily Return"] = daily_returns(ledger["Portfolio"], 100)

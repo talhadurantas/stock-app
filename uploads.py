@@ -1,10 +1,20 @@
 """Keep one upload per input in this Streamlit session across workspace switches."""
 
+from io import BytesIO
+
 import streamlit as st
 
 
 def forget_upload(key):
     st.session_state.pop("retained_" + key, None)
+
+
+def attach_upload(key, name, content, *, last_session=None):
+    """A restored attachment behaves like a file retained across workspace switches."""
+    file = BytesIO(content)
+    file.name = name
+    file.last_session = last_session
+    st.session_state["retained_" + key] = file
 
 
 def session_upload(label, key, *, kind="csv", help=None):

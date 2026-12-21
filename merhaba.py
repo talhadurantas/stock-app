@@ -5,11 +5,13 @@ import pandas as pd
 import streamlit as st
 
 from results import show_results
-from statement_view import open_demo, show_statement
-from uploads import forget_upload, session_upload
+from statement_view import FILES, open_demo, show_statement, skip_key, statement_key
+from uploads import attach_upload, forget_upload, session_upload
 from currencies import NATIVE, SUPPORTED, currency_settings
 from market_data import analyze_scenarios, load_prices, read_price_history
-from projects import SKIP, duplicate_log, read_project, save_project, skipped_rows
+from offline import PRIVACY, StatementProject, open_project, save_log_snapshot
+from projects import SKIP, duplicate_log, save_project, skipped_rows
+from release import build_id
 from portfolio import (
     ACTIONS, COLUMNS, LOG_COLUMNS, SELL_PERCENT, PortfolioError,
     export_log, import_log, parse_log, symbol,
@@ -140,10 +142,28 @@ def scenario_editor(original):
 def restore_project(filename, content):
     state = st.session_state
     try:
-        original, alternate, settings = read_project(content)
+        project = open_project(content)
     except PortfolioError as exc:
         state.project_error = str(exc)
         return
+    state.pop("project_error", None)
+    state.last_opened_project = filename
+    if isinstance(project, StatementProject):
+        version = state.get("statement_version", 0)
+        for name in FILES:
+            forget_upload(statement_key(name, version))
+            attach_upload(statement_key(name, version + 1), name, project.files[name])
+        state.statement_version = version + 1
+        state.statement_currency = project.account
+        state.statement_opening = project.opening
+        state.statement_source = "Upload my CSVs"
+        state[skip_key(project.files["fills.csv"], project.end)] = project.skipped
+        state.statement_example = project.files["fills.csv"] if project.synthetic else None
+        state.pop("ranking_fills", None)
+        state.workspace = "Brokerage statement"
+        return
+    state.workspace = "Transaction log"
+    original, alternate, settings = project.original, project.scenario, project.settings
     if settings["report_currency"] == NATIVE:
         settings["report_currency"] = "USD"
     hurdle = settings.pop("risk_free_rate", 2.0)
@@ -152,6 +172,11 @@ def restore_project(filename, content):
     settings.setdefault("price_source", "Yahoo Finance")
     forget_upload(f"prices_{state.get('price_upload_version', 0)}")
     state.price_upload_version = state.get("price_upload_version", 0) + 1
+    if project.prices is not None:
+        attach_upload(f"prices_{state.price_upload_version}", "project_prices.csv", project.prices,
+                      last_session=project.last_session.date())
+        state.update(project.charts)
+        state.replay_offline = True
     state.update(settings)
     state.editor_seed = original
     state.editor_version = state.get("editor_version", 0) + 1
@@ -162,12 +187,12 @@ def restore_project(filename, content):
     state.scenario_was_open = alternate is not None
     state.pop("analysis", None)
     state.pop("ranking_log", None)
-    state.pop("project_error", None)
-    state.last_opened_project = filename
 
 
-def project_controls(original, alternate, settings):
+def project_controls(original=None, alternate=None, settings=None):
     with st.expander("Save and reopen comparisons"):
+        st.caption("Open an offline project from either workspace or an earlier comparison JSON. "
+                   "Save an offline project after running an analysis to include its prices.")
         uploaded = session_upload("Saved comparison JSON", "project_file", kind="json")
         filename, content = (uploaded.name, uploaded.getvalue()) if uploaded is not None else ("", b"")
         st.button(f"Open {filename}" if filename else "Open saved comparison", disabled=not filename,
@@ -186,6 +211,7 @@ def main():
     state = st.session_state
     state.setdefault("workspace", "Brokerage statement" if st.query_params.get("demo") == "statement" else "Transaction log")
     workspace = st.sidebar.radio("Workspace", ["Transaction log", "Brokerage statement"], key="workspace")
+    jump = st.sidebar.empty()
     if workspace == "Brokerage statement":
         # Data editors store deltas against a seed. Restore the edited tables
         # under fresh keys so additions and deletions are applied exactly once.
@@ -193,7 +219,11 @@ def main():
             state.editor_seed = state.pop("editor_draft")
             state.editor_version += 1
         preserve_scenario_draft()
-        show_statement()
+        project_controls()
+        if show_statement():
+            jump.markdown("**Jump to**  \n[Reconciliation](#statement-reconciliation) · [Skip trades](#skip-trades)  \n"
+                          "[Price check](#price-freshness) · [Trade ranking](#decision-impact)")
+        st.sidebar.caption(f"App build {build_id()}")
         return
     st.button("Try the offline statement demo", on_click=open_demo, key="offline_demo")
     st.caption("Compare your transactions with holding your original investments and with a market benchmark.")
@@ -209,10 +239,16 @@ def main():
         source = st.selectbox("Price history", ["Yahoo Finance", "Adjusted-close CSV"],
                               key="price_source", persist_state="session")
         uploaded_prices = None
+        valuation_end = end
         if source == "Adjusted-close CSV":
             uploaded_prices = session_upload("Price history CSV", f"prices_{state.get('price_upload_version', 0)}")
-            st.caption("Use Date, Ticker, Adjusted close. Include native prices for the holdings and benchmark, "
-                       "plus TRY=X for USD/TRY conversions. Reattach this file when reopening a comparison.")
+            cutoff = getattr(uploaded_prices, "last_session", None)
+            if cutoff is not None and end is not None:
+                valuation_end = min(end, cutoff)
+                st.caption(f"Offline prices through {cutoff}. Replace the CSV or switch to Yahoo Finance for later prices.")
+            else:
+                st.caption("Use Date, Ticker, Adjusted close. Include native prices for the holdings and benchmark, "
+                           "plus TRY=X for USD/TRY conversions.")
         bench = symbol(st.text_input("Benchmark ticker", key="benchmark", persist_state="session"))
         rate = st.number_input("Annual cash interest (%)", min_value=0.0, max_value=100.0,
                                step=0.25, key="cash_rate", persist_state="session")
@@ -233,9 +269,11 @@ def main():
             overrides = st.text_input("Quote currency overrides", key="currency_overrides",
                                       placeholder="XYZ=TRY, ABC=USD", persist_state="session")
         st.subheader("Chart settings")
-        markers = st.checkbox("Mark trades", True, key="markers", persist_state="session")
+        state.setdefault("markers", True)
+        state.setdefault("rolling_benchmark", True)
+        markers = st.checkbox("Mark trades", key="markers", persist_state="session")
         shade = st.checkbox("Highlight portfolio max drawdown", key="shade", persist_state="session")
-        compare = st.checkbox("Show benchmark on rolling charts", True, key="rolling_benchmark", persist_state="session")
+        compare = st.checkbox("Show benchmark on rolling charts", key="rolling_benchmark", persist_state="session")
         logarithmic = st.checkbox("Logarithmic growth chart", key="log_chart", persist_state="session")
         with st.expander("Valuation assumptions"):
             st.write("Each trade executes at the next close of its own exchange. "
@@ -244,6 +282,7 @@ def main():
                      "using 252 sessions per year. Prices and the benchmark use the last available USD/TRY close "
                      "on or before each valuation date when conversion is needed. Trades use fractional positions. "
                      "Fees are charged as entered. Deposits and withdrawals change the account balance at the execution close.")
+    st.sidebar.caption(f"App build {build_id()}")
     edited = editor()
     alternate = scenario_editor(edited)
     settings = dict(start_date=start, end_date=end, benchmark=bench, cash_rate=rate, starting_cash=initial_cash,
@@ -277,14 +316,16 @@ def main():
     variant_signature = None if alternate is None else (export_log(alternate), tuple(sorted(skipped_rows(alternate))))
     price_bytes = uploaded_prices.getvalue() if uploaded_prices is not None else None
     price_digest = sha256(price_bytes).digest() if price_bytes is not None else None
-    signature = (5, export_log(edited), variant_signature, price_digest, *settings.values())
-    if st.button("Run analysis", key="run", type="primary", disabled=error is not None):
+    signature = (6, export_log(edited), variant_signature, price_digest, valuation_end, *settings.values())
+    reopen = state.pop("replay_offline", False)
+    run = st.button("Run analysis", key="run", type="primary", disabled=error is not None)
+    if run or (reopen and error is None and price_bytes is not None):
         st.session_state.pop("analysis", None)
         st.session_state.pop("ranking_log", None)
         try:
             with st.spinner("Loading adjusted prices and replaying transactions…"):
                 snapshot = read_price_history(price_bytes) if price_bytes is not None else None
-                results = analyze_scenarios(trades, scenario_trades, bench, start, end, rate, initial_cash, currencies,
+                results = analyze_scenarios(trades, scenario_trades, bench, start, valuation_end, rate, initial_cash, currencies,
                                             cached_download=get_prices, clear_cache=get_prices.clear, price_history=snapshot)
             original, variant, replay_error = results
             st.session_state.analysis = (signature, (original, variant, scenario_error or replay_error))
@@ -294,6 +335,12 @@ def main():
     if previous is not None:
         previous_signature, results = previous
         if previous_signature == signature:
+            jump.markdown("**Jump to**  \n[Edit log](#transaction-log) · [Returns](#performance) · "
+                          "[Account](#account-value-and-investment-gain)  \n"
+                          "[Trade ranking](#decision-impact) · [Exports](#exports)")
+            st.download_button("Save offline project", save_log_snapshot(edited, alternate, settings, state, results[0]),
+                               "portfolio_project.json", "application/json", key="offline_log", on_click="ignore",
+                               help="Includes the logs, chart settings, benchmark, prices and FX. " + PRIVACY)
             show_results(*results, bench, rate, hurdle / 100, markers, shade, compare, logarithmic, edited, source)
         else:
             st.info("Inputs changed. Run analysis to update your results.")

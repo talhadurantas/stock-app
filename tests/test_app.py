@@ -82,7 +82,7 @@ class InterfaceTests(unittest.TestCase):
             self.assertFalse(app.error)
             self.assertEqual(app.metric[0].value, "8.00%")
             self.assertEqual({b.label for b in app.download_button}, {
-                "Download transaction CSV", "Daily ledger CSV", "Transaction CSV", "Summary report"})
+                "Download transaction CSV", "Daily ledger CSV", "Transaction CSV", "Summary report", "Save offline project"})
             app.checkbox[0].uncheck().run()
             self.assertEqual(app.metric[0].value, "8.00%")
             app.file_uploader(key="csv_file").upload("bad.csv", b"Date,Amount\n2024-01-01,10", "text/csv").run()
