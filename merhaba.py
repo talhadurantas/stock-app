@@ -4,7 +4,8 @@ from hashlib import sha256
 import pandas as pd
 import streamlit as st
 
-from appearance import appearance_hint, brand
+from appearance import navigation, footer
+from onboarding import welcome, setup_form, set_setup
 from results import show_results
 from statement_view import FILES, open_demo, show_statement, skip_key, statement_key
 from uploads import attach_upload, forget_upload, session_upload
@@ -72,9 +73,10 @@ def editor():
     if "editor_seed" not in state:
         state.editor_seed = table(EXAMPLES["Tech growth"])
         state.editor_version = 0
-    st.subheader("Transaction log")
+    st.subheader("Transactions", anchor="transaction-log")
+    message = st.empty()
     if "editor_message" in state:
-        st.success(state.pop("editor_message"))
+        message.success(state.pop("editor_message"))
     with st.expander("Transaction rules", icon=":material/help_outline:"):
         st.markdown(
             "**Initial** and **Rebalance** allocate percentages of total value. "
@@ -191,8 +193,14 @@ def restore_project(filename, content):
 
 
 def project_controls(original=None, alternate=None, settings=None):
-    with st.expander("Save and reopen comparisons", icon=":material/folder_open:"):
-        st.caption("Open an offline project from either workspace or an earlier comparison JSON. "
+    state = st.session_state
+    home = state.workspace == "Home"
+    # A file selection reruns the script and may move this panel when a
+    # temporary editor message disappears. Keep the explicit Open action in view.
+    expanded = bool(state.get("project_error")) or state.get("project_file") is not None
+    with st.expander("Open a saved project" if home else "Save and reopen comparisons",
+                     icon=":material/folder_open:", key="project_panel", expanded=expanded):
+        st.caption("Choose a project or comparison JSON file. "
                    "Save an offline project after running an analysis to include its prices.")
         uploaded = session_upload("Saved comparison JSON", "project_file", kind="json")
         filename, content = (uploaded.name, uploaded.getvalue()) if uploaded is not None else ("", b"")
@@ -208,28 +216,37 @@ def project_controls(original=None, alternate=None, settings=None):
 
 
 def main():
-    brand()
     state = st.session_state
-    state.setdefault("workspace", "Brokerage statement" if st.query_params.get("demo") == "statement" else "Transaction log")
-    workspace = st.sidebar.radio("Workspace", ["Transaction log", "Brokerage statement"], key="workspace")
-    jump = st.sidebar.empty()
-    appearance_hint()
-    if workspace == "Brokerage statement":
-        # Data editors store deltas against a seed. Restore the edited tables
-        # under fresh keys so additions and deletions are applied exactly once.
+    state.setdefault("workspace", "Brokerage statement" if st.query_params.get("demo") == "statement" else "Home")
+    workspace = navigation()
+    if workspace != "Transaction log":
+        # The editors store deltas. Remount from the most recent edited frame exactly once.
         if "editor_draft" in state:
             state.editor_seed = state.pop("editor_draft")
             state.editor_version += 1
             state.remount_log = True
         preserve_scenario_draft()
-        project_controls()
-        if show_statement():
-            jump.markdown("**Jump to**  \n[Reconciliation](#statement-reconciliation) · [Skip trades](#skip-trades)  \n"
-                          "[Price check](#price-freshness) · [Trade ranking](#decision-impact)")
-        st.sidebar.caption(f"App build {build_id()}")
-        return
-    st.button("Try the offline statement demo", icon=":material/play_circle:", on_click=open_demo, key="offline_demo")
-    st.caption("Compare your transactions with holding your original investments and with a market benchmark.")
+    if workspace == "Home":
+        if state.get("setup"):
+            setup_form()
+        else:
+            welcome()
+            project_controls()
+    else:
+        set_setup(False)
+        jump = st.empty()
+        if workspace == "Brokerage statement":
+            if show_statement():
+                jump.markdown("[What if?](#skip-trades)　 [Trade ranking](#decision-impact)　 "
+                              "[Activity](#statement-reconciliation)　 [Price check](#price-freshness)")
+            project_controls()
+        else:
+            transaction_workspace(jump)
+    footer(build_id())
+
+
+def transaction_workspace(jump):
+    state = st.session_state
     for key, default in dict(start_date=date(2013, 1, 1), end_date=date.today(), benchmark="SPY",
                              cash_rate=4.5, starting_cash=100.0).items():
         state.setdefault(key, default)
@@ -242,12 +259,20 @@ def main():
                     "hurdle_USD", "hurdle_TRY", "hurdle_As quoted"):
             if key in state:
                 state[key] = state[key]
-    with st.sidebar:
-        st.header("Analysis settings")
+    # Fill this area after validation so a completed analysis appears above the editor.
+    action = st.empty()
+    report_area = st.container()
+    st.header("Portfolio settings", anchor="portfolio-settings")
+    with st.grid(columns=4, min_column_width=190):
+        initial_cash = st.number_input("Starting cash", min_value=0.0, step=100.0,
+                                       key="starting_cash", persist_state="session")
+        account_ccy = st.selectbox("Account currency", [*SUPPORTED, NATIVE], key="account_currency", persist_state="session",
+                                   help="Currency of cash, deposits, withdrawals and fees. As quoted replays a single-currency log.")
         start = st.date_input("Start date", min_value=date(1900, 1, 1),
                               max_value=date.today(), key="start_date", persist_state="session")
         end = st.date_input("End date", min_value=date(1900, 1, 1),
                             max_value=date.today(), key="end_date", persist_state="session")
+    with st.expander("Advanced settings", icon=":material/tune:", expanded=state.get("price_source") == "Adjusted-close CSV"):
         source = st.selectbox("Price history", ["Yahoo Finance", "Adjusted-close CSV"],
                               key="price_source", persist_state="session")
         uploaded_prices = None
@@ -264,10 +289,6 @@ def main():
         bench = symbol(st.text_input("Benchmark ticker", key="benchmark", persist_state="session"))
         rate = st.number_input("Annual cash interest (%)", min_value=0.0, max_value=100.0,
                                step=0.25, key="cash_rate", persist_state="session")
-        initial_cash = st.number_input("Starting cash", min_value=0.0, step=100.0,
-                                       key="starting_cash", persist_state="session")
-        account_ccy = st.selectbox("Account currency", [*SUPPORTED, NATIVE], key="account_currency", persist_state="session",
-                                   help="Currency of cash, deposits, withdrawals and fees. As quoted replays a single-currency log.")
         report_ccy = st.selectbox("Report in", SUPPORTED, disabled=account_ccy == NATIVE,
                                   key="report_currency", persist_state="session")
         report = NATIVE if account_ccy == NATIVE else report_ccy
@@ -294,14 +315,12 @@ def main():
                      "using 252 sessions per year. Prices and the benchmark use the last available USD/TRY close "
                      "on or before each valuation date when conversion is needed. Trades use fractional positions. "
                      "Fees are charged as entered. Deposits and withdrawals change the account balance at the execution close.")
-    st.sidebar.caption(f"App build {build_id()}")
+    st.caption(f"Benchmark {bench} · {source} · Report in {report} · Cash interest {rate:g}% · Risk-free rate {hurdle:g}%")
     edited = editor()
     alternate = scenario_editor(edited)
     settings = dict(start_date=start, end_date=end, benchmark=bench, cash_rate=rate, starting_cash=initial_cash,
                     account_currency=account_ccy, report_currency=report_ccy, currency_overrides=overrides, risk_free_rate=hurdle,
                     price_source=source)
-    if start is not None and end is not None:
-        project_controls(edited, alternate, settings)
     scenario_trades = None
     scenario_error = None
     if alternate is not None:
@@ -324,38 +343,43 @@ def main():
             raise PortfolioError("The first transaction is after the end date.")
     except PortfolioError as exc:
         error = str(exc)
-        st.warning(error)
+        report_area.warning(error)
     variant_signature = None if alternate is None else (export_log(alternate), tuple(sorted(skipped_rows(alternate))))
     price_bytes = uploaded_prices.getvalue() if uploaded_prices is not None else None
     price_digest = sha256(price_bytes).digest() if price_bytes is not None else None
     signature = (6, export_log(edited), variant_signature, price_digest, valuation_end, *settings.values())
     reopen = state.pop("replay_offline", False)
-    run = st.button("Run analysis", key="run", type="primary", disabled=error is not None)
+    run = action.button("Run analysis", key="run", type="primary", disabled=error is not None)
     if run or (reopen and error is None and price_bytes is not None):
         st.session_state.pop("analysis", None)
         st.session_state.pop("ranking_log", None)
         try:
-            with st.spinner("Loading adjusted prices and replaying transactions…"):
+            with report_area, st.spinner("Loading adjusted prices and replaying transactions…"):
                 snapshot = read_price_history(price_bytes) if price_bytes is not None else None
                 results = analyze_scenarios(trades, scenario_trades, bench, start, valuation_end, rate, initial_cash, currencies,
                                             cached_download=get_prices, clear_cache=get_prices.clear, price_history=snapshot)
             original, variant, replay_error = results
             st.session_state.analysis = (signature, (original, variant, scenario_error or replay_error))
         except PortfolioError as exc:
-            st.error(str(exc))
+            report_area.error(str(exc))
     previous = st.session_state.get("analysis")
     if previous is not None:
         previous_signature, results = previous
         if previous_signature == signature:
-            jump.markdown("**Jump to**  \n[Edit log](#transaction-log) · [Returns](#performance) · "
-                          "[Account](#account-value-and-investment-gain)  \n"
-                          "[Trade ranking](#decision-impact) · [Exports](#exports)")
-            st.download_button("Save offline project", save_log_snapshot(edited, alternate, settings, state, results[0]),
-                               "portfolio_project.json", "application/json", key="offline_log", on_click="ignore",
-                               help="Includes the logs, chart settings, benchmark, prices and FX. " + PRIVACY)
-            show_results(*results, bench, rate, hurdle / 100, markers, shade, compare, logarithmic, edited, source)
+            jump.markdown("[Performance](#performance)　 [Account](#account-value-and-investment-gain)　 "
+                          "[Trade ranking](#decision-impact)　 [Exports](#exports)　 "
+                          "[Settings](#portfolio-settings)　 [Edit log](#transaction-log)")
+            with report_area:
+                show_results(*results, bench, rate, hurdle / 100, markers, shade, compare, logarithmic, edited, source)
+                st.download_button("Save offline project", save_log_snapshot(edited, alternate, settings, state, results[0]),
+                                   "portfolio_project.json", "application/json", key="offline_log", on_click="ignore",
+                                   help="Includes the logs, chart settings, benchmark, prices and FX. " + PRIVACY)
+                st.divider()
         else:
-            st.info("Inputs changed. Run analysis to update your results.")
+            report_area.info("Inputs changed. Run analysis to update your results.")
+    if start is not None and end is not None:
+        project_controls(edited, alternate, settings)
+    st.button("Try the offline statement demo", icon=":material/play_circle:", on_click=open_demo, key="offline_demo")
 
 
 if __name__ == "__main__":

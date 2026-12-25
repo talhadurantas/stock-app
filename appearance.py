@@ -15,5 +15,17 @@ def brand():
     """)
 
 
-def appearance_hint():
-    st.sidebar.caption("Use the ⋮ menu to switch between System, Light and Dark.")
+def navigation():
+    with st.container(key="masthead"):
+        logo, menu = st.columns([1, 1.55], vertical_alignment="center")
+        with logo:
+            brand()
+        with menu:
+            return st.radio("Workspace", ["Home", "Transaction log", "Brokerage statement"],
+                            horizontal=True, label_visibility="collapsed", key="workspace")
+
+
+def footer(version):
+    with st.container(key="footer", horizontal=True, horizontal_alignment="distribute"):
+        st.caption("Use the ⋮ menu to switch between System, Light and Dark.")
+        st.caption(f"App build {version}")

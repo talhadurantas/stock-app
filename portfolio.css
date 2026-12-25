@@ -7,8 +7,6 @@
     display: flex;
     align-items: center;
     gap: .7rem;
-    padding-bottom: .9rem;
-    border-bottom: 1px solid color-mix(in srgb, currentColor 14%, transparent);
 }
 .pv-mark {
     display: flex;
@@ -69,4 +67,90 @@
     [data-testid="stMainBlockContainer"] { padding: 3.9rem 1rem 4rem; }
     .pv-brand h1 { font-size: 1.2rem; }
     [data-testid="stMain"] button { min-height: 2.75rem; }
+}
+
+/* Keep the same three workspaces in reach on a tablet or phone. */
+.st-key-masthead {
+    padding-bottom: .75rem;
+    border-bottom: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+}
+.st-key-workspace [role="radiogroup"] {
+    justify-content: flex-end;
+    width: 100%;
+    gap: .4rem;
+}
+.st-key-workspace [role="radiogroup"] label {
+    margin: 0;
+    padding: .5rem .85rem;
+    border: 1px solid transparent;
+    border-radius: .65rem;
+}
+.st-key-workspace [role="radiogroup"] label > div > div:first-child:not([data-testid]) { display: none; }
+.st-key-workspace [role="radiogroup"] label p { font-weight: 550; font-size: .94rem; }
+.st-key-workspace [role="radiogroup"] label:has(input:checked) {
+    border-color: color-mix(in srgb, #5283ff 38%, transparent);
+    background: color-mix(in srgb, #5283ff 15%, transparent);
+}
+.st-key-workspace [role="radiogroup"] label:focus-within { outline: 2px solid #648df4; }
+.st-key-workspace [role="radiogroup"] label:hover { background: color-mix(in srgb, #5283ff 10%, transparent); }
+.st-key-welcome {
+    padding: clamp(1.25rem, 3vw, 2.4rem);
+    background: linear-gradient(110deg, #4985f41c, #8b66ed07);
+}
+.st-key-welcome .pv-question {
+    font-size: clamp(2rem, 3.7vw, 3.45rem);
+    font-weight: 680;
+    letter-spacing: -.055em;
+    line-height: 1.06;
+    padding: .2rem 0;
+    margin: 0;
+}
+.pv-comparison { display: flex; gap: 1rem 3rem; flex-wrap: wrap; font-size: .92rem; }
+.pv-comparison b {
+    display: block;
+    font-size: clamp(1.3rem, 2.25vw, 1.85rem);
+    font-weight: 610;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -.045em;
+}
+.pv-comparison > div::before {
+    content: "";
+    display: inline-block;
+    vertical-align: middle;
+    width: 1.25rem;
+    border-top: 3px solid #477be7;
+    margin-right: .45rem;
+}
+.pv-comparison > div + div::before { border-top: 3px dashed #9e61e5; }
+.st-key-footer {
+    margin-top: .65rem;
+    padding-top: .75rem;
+    border-top: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+}
+@media (max-width: 820px) {
+    .st-key-workspace [role="radiogroup"] { gap: .22rem; }
+    .st-key-workspace [role="radiogroup"] label { padding: .48rem .45rem; }
+    .st-key-workspace [role="radiogroup"] label p { font-size: .85rem; }
+}
+@media (max-width: 640px) {
+    .st-key-workspace [role="radiogroup"] { justify-content: flex-start; }
+    .st-key-workspace [role="radiogroup"] label { padding: .4rem; min-height: 44px; }
+    .st-key-workspace [role="radiogroup"] label p { font-size: .8rem; }
+    .pv-comparison { gap: 1rem 1.75rem; }
+}
+
+/* Maintain contrast on blue actions in both native appearances. */
+[data-testid="stMain"] button:is([kind="primary"], [kind="primaryFormSubmit"]):enabled {
+    background: #285bd6;
+    border-color: #285bd6;
+    color: #fff;
+}
+[data-testid="stMain"] button:is([kind="primary"], [kind="primaryFormSubmit"]):enabled:hover {
+    background: #1d47ad;
+    border-color: #1d47ad;
+}
+@media (max-width: 900px) {
+    .st-key-masthead [data-testid="stHorizontalBlock"] { flex-wrap: wrap; gap: .5rem; }
+    .st-key-masthead [data-testid="stColumn"] { min-width: 100%; }
+    .st-key-workspace [role="radiogroup"] { justify-content: flex-start; }
 }

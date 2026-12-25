@@ -37,13 +37,13 @@ def skip_key(activity, end, sample=False):
     return "skip_fills_" + selection
 
 
-def show_price_freshness(views, closes, end, account):
+def show_price_freshness(views, closes, end, account, notices):
     """Compare the dates of the actual closing marks, including scenario-only holdings."""
     st.subheader("Price freshness")
     dates = {t: day for view in views.values() for t, day in view.last_close_dates.items()}
     stale = [f"{t} ({day.date()})" for t, day in sorted(dates.items()) if day < end]
     if stale:
-        st.warning(f"Ending values are estimates. Earlier closes were used for {', '.join(stale)}. "
+        notices.warning(f"Ending values are estimates. Earlier closes were used for {', '.join(stale)}. "
                    f"Check the prices and FX for {end.date()} before relying on the comparison. "
                    "Matching cash and shares alone cannot verify the valuation.")
     elif dates:
@@ -64,26 +64,31 @@ def show_price_freshness(views, closes, end, account):
     return bool(stale)
 
 
+def select_demo_trade(key, line):
+    st.session_state[key] = [line]
+
+
 def show_statement():
-    st.subheader("Brokerage statement replay")
-    source = st.radio("Statement source", ["Synthetic example", "Upload my CSVs", "Broker CSV"], horizontal=True,
-                      key="statement_source", persist_state="session")
+    source = st.radio("Statement source", ["Synthetic example", "Upload my CSVs", "Broker CSV"],
+                      horizontal=True, key="statement_source", persist_state="session")
     sample = source == "Synthetic example"
-    with st.expander("CSV templates and conventions"):
-        st.write("Activity timestamps include a UTC offset. Enter each fill separately. Use the booked price and actual "
-                 "share count, and enter fees in account currency. FX is account currency per unit of quote currency. "
-                 "Deposit, Withdrawal, Dividend and Fee use Amount in account currency. Split uses Quantity as new shares "
-                 "per old share. Enter booked interest as Dividend (cash income).")
-        st.write("Daily marks use unadjusted closes and UTC dates. Supply an unadjusted close on each day a fill or "
-                 "split leaves a position open. Other dates carry the latest supplied mark. For positions carried "
-                 "across an FX move, supply the carried native close and that day's FX. The closing balances file "
-                 "lists all shares and cash on one date. Both the original and the scenario stop on that date.")
-        for column, (name, label) in zip(st.columns(3), FILES.items()):
-            column.download_button(label + " template", (EXAMPLE / name).read_bytes(), name,
-                                   "text/csv", key="template_" + name, on_click="ignore")
+    if not sample:
+        st.header("Import a statement")
+        st.caption("1. Check your account currency.  2. Add trades and prices.  3. Verify closing balances.")
+        with st.expander("CSV templates and conventions"):
+            st.write("Activity timestamps include a UTC offset. Enter each fill separately. Use the booked price and actual "
+                     "share count, and enter fees in account currency. FX is account currency per unit of quote currency. "
+                     "Deposit, Withdrawal, Dividend and Fee use Amount in account currency. Split uses Quantity as new shares "
+                     "per old share. Enter booked interest as Dividend (cash income).")
+            st.write("Daily marks use unadjusted closes and UTC dates. Supply an unadjusted close on each day a fill or "
+                     "split leaves a position open. Other dates carry the latest supplied mark. For positions carried "
+                     "across an FX move, supply the carried native close and that day's FX. The closing balances file "
+                     "lists all shares and cash on one date. Both the original and the scenario stop on that date.")
+            for column, (name, label) in zip(st.columns(3), FILES.items()):
+                column.download_button(label + " template", (EXAMPLE / name).read_bytes(), name,
+                                       "text/csv", key="template_" + name, on_click="ignore")
     if sample:
-        st.info("Synthetic US and Istanbul example. The prices, activity and closing balances are fictional. "
-                "This demo runs entirely from the included CSVs.")
+        st.badge("Fictional demo  ·  US & Istanbul  ·  July 2024", color="blue")
         account, opening = "USD", 0.0
         activity, prices, balances = [(EXAMPLE / name).read_bytes() for name in FILES]
     else:
@@ -118,74 +123,97 @@ def show_statement():
         st.error(str(exc))
         return
     matched = reconcile(original, expected)
-    st.subheader("Statement reconciliation")
-    st.caption(f"Closing cash in {account} and shares as of {end.date()}.")
-    if matched["Match"].all():
-        st.success("Original cash and all share quantities match the closing statement.")
-    else:
-        st.warning("The original replay differs from the closing statement. Review the differences below.")
-    st.dataframe(matched, hide_index=True, width="stretch")
-    with st.expander("Recorded activity"):
-        st.dataframe(pd.DataFrame([asdict(f) for f in fills if f.day <= end]), hide_index=True)
+    notices = st.container()
+    if not matched["Match"].all():
+        notices.warning("The original replay differs from the closing statement. Check the activity table below.")
     choices = {f.line: f for f in fills if f.day <= end and f.action in ("Buy", "Sell")}
     def label(line):
         fill = choices[line]
         return f"Line {line} · {fill.stamp:%Y-%m-%d %H:%M} UTC · {fill.action} {fill.quantity:g} {fill.ticker} at {fill.price:g} {fill.currency}"
     st.subheader("What if I skipped a trade?", anchor="skip-trades")
-    # The same example bytes uploaded by a user should start with no skips.
-    skipped = st.multiselect("Skip filled trades", list(choices), default=[5] if sample else None, format_func=label,
-                             key=skip_key(activity, end, sample), persist_state="session")
-    st.caption("Skipping a fill also skips its fee. Other trades keep their recorded quantities, prices and FX. "
-               "Cash income stays as booked. Daily performance adjusts for deposits and withdrawals.")
-    st.download_button("Save offline project",
-                       save_statement_snapshot(account, opening, activity, prices, balances, skipped, synthetic),
-                       "statement_project.json", "application/json", key="offline_statement", on_click="ignore",
-                       help="Includes activity, closing prices, balances, opening cash and skipped trades. " + PRIVACY)
+    # Only the built-in demo gets quick picks. Uploading identical rows must not skip any trade.
+    key = skip_key(activity, end, sample)
+    if sample:
+        selected = st.session_state.get(key, [5])
+        with st.grid(columns=3, min_column_width=198):
+            for line in (5, 4, 6):
+                fill = choices[line]
+                text = f"{fill.stamp:%b %d} · {fill.action} {fill.quantity:g} {fill.ticker}"
+                st.button(text, key=f"demo_trade_{line}", width="stretch",
+                          type="primary" if selected == [line] else "secondary",
+                          on_click=select_demo_trade, args=(key, line))
+        more = st.expander("Choose multiple trades or clear the selection", expanded=len(selected) != 1)
+    else:
+        more = st.container()
+    with more:
+        skipped = st.multiselect("Skip filled trades", list(choices), default=[5] if sample else None,
+                                 format_func=label, key=key, persist_state="session")
+        st.caption("Skipping a trade also skips its fee. Later trades keep their booked quantities, prices and FX. "
+                   "Cash income stays as recorded. Daily performance adjusts for deposits and withdrawals.")
     views = {"Original": original}
     try:
         if skipped:
             views["What-if"] = replay_statement(fills, closes, opening, end, skipped=skipped)
     except PortfolioError as exc:
         st.warning(f"What-if scenario: {exc}")
-    estimated = show_price_freshness(views, closes, end, account)
-    summary = pd.DataFrame([{"History": name, f"Ending balance ({account})": view.daily.Balance.iloc[-1],
-                             "Ending value per 100": view.daily["Performance per 100"].iloc[-1],
-                             "Worst drawdown (%)": 100 * drawdown(view.daily["Performance per 100"], 100)[0].min()}
-                            for name, view in views.items()]).set_index("History")
-    with st.grid(columns=4 if "What-if" in views else 2, min_column_width=193):
+    comparison = st.container()
+    estimated = show_price_freshness(views, closes, end, account, notices)
+    with comparison:
+        summary = pd.DataFrame([{"History": name, f"Ending balance ({account})": view.daily.Balance.iloc[-1],
+                                 "Ending value per 100": view.daily["Performance per 100"].iloc[-1],
+                                 "Worst drawdown (%)": 100 * drawdown(view.daily["Performance per 100"], 100)[0].min()}
+                                for name, view in views.items()]).set_index("History")
+        with st.grid(columns=4 if "What-if" in views else 2, min_column_width=193):
+            if "What-if" in views:
+                diff = summary.loc["What-if"] - summary.loc["Original"]
+                st.metric("Estimated change in ending balance" if estimated else "Change in ending balance",
+                          f"{diff.iloc[0]:+,.2f} {account}", border=True)
+                st.metric("Change in worst drawdown", f"{diff.iloc[2]:+.2f} pp", border=True)
+            for name, row in summary.iterrows():
+                qualifier = " (estimate)" if estimated else ""
+                st.metric(f"{name} balance{qualifier}", f"{row.iloc[0]:,.2f} {account}", border=True)
+            if "What-if" not in views:
+                st.metric("Worst drawdown", f"{summary.iloc[0, 2]:.2f}%", border=True)
         if "What-if" in views:
-            diff = summary.loc["What-if"] - summary.loc["Original"]
-            st.metric("Estimated change in ending balance" if estimated else "Change in ending balance",
-                      f"{diff.iloc[0]:+,.2f} {account}", border=True)
-            st.metric("Change in worst drawdown", f"{diff.iloc[2]:+.2f} pp", border=True)
-        for name, row in summary.iterrows():
-            qualifier = " (estimate)" if estimated else ""
-            st.metric(f"{name} balance{qualifier}", f"{row.iloc[0]:,.2f} {account}", border=True)
-        if "What-if" not in views:
-            st.metric("Worst drawdown", f"{summary.iloc[0, 2]:.2f}%", border=True)
-    with st.container(border=True):
-        measure = st.radio("Chart measure", ["Balance", "Performance per 100"], horizontal=True,
-                           key="statement_measure", persist_state="session")
-        st.altair_chart(statement_chart(views, measure, account), width="stretch")
-        st.caption("Balance includes cash flows. Performance per 100 adjusts for deposits and withdrawals.")
-    if "What-if" in views:
-        detail = statement_breakdown(fills, skipped, closes, original, views["What-if"])
-        st.markdown(f"**Why the balance changed** · {account}")
-        if len(skipped) == 1 and pd.notna(detail.iloc[0]["Closing price"]):
-            row = detail.iloc[0]
-            st.write(f"{row['Ticker']} · The fill was {row['Fill price']:,.2f} {account} per share. "
-                     f"The last close was {row['Closing price']:,.2f} {account}. "
-                     f"Skipping it changes the ending share count by {row['Share change']:+g}.")
-        st.write(f"Change before fees **{detail['Change before fees'].sum():+,.2f} {account}** "
-                 f"· Fees saved **{detail['Fees saved'].sum():,.2f} {account}**")
-        with st.expander("Breakdown by ticker", expanded=len(skipped) > 1):
-            st.dataframe(detail.round(4), hide_index=True, width="stretch")
-            st.caption("Fill and closing prices use their own FX rates. Share changes include splits. "
-                       "Multiple fills in the same ticker are grouped together.")
-    summary[f"Fees ({account})"] = [v.returns.fees for v in views.values()]
-    summary["XIRR since funding"] = [rate_text(v.returns.xirr) for v in views.values()]
-    st.dataframe(summary.round(3), width="stretch")
-    st.caption(return_note(original.returns))
+            decline = diff.iloc[2]
+            if abs(decline) >= 0.005:
+                change = "deeper" if decline < 0 else "shallower"
+                st.caption(f"The biggest drop from a previous high was {abs(decline):.2f} percentage points {change} "
+                           f"in the what-if portfolio ({-summary.iloc[1, 2]:.2f}% versus {-summary.iloc[0, 2]:.2f}%).")
+        with st.container(border=True):
+            measure = st.radio("Chart measure", ["Balance", "Performance per 100"], horizontal=True,
+                               key="statement_measure", persist_state="session")
+            st.altair_chart(statement_chart(views, measure, account), width="stretch")
+            st.caption("Balance includes cash flows. Performance per 100 adjusts for deposits and withdrawals.")
+        if "What-if" in views:
+            detail = statement_breakdown(fills, skipped, closes, original, views["What-if"])
+            st.markdown(f"**Why the balance changed** · {account}")
+            if len(skipped) == 1 and pd.notna(detail.iloc[0]["Closing price"]):
+                row = detail.iloc[0]
+                st.write(f"{row['Ticker']} · The fill was {row['Fill price']:,.2f} {account} per share. "
+                         f"The last close was {row['Closing price']:,.2f} {account}. "
+                         f"Skipping it changes the ending share count by {row['Share change']:+g}.")
+            st.write(f"Change before fees **{detail['Change before fees'].sum():+,.2f} {account}** "
+                     f"· Fees saved **{detail['Fees saved'].sum():,.2f} {account}**")
+            with st.expander("Breakdown by ticker", expanded=len(skipped) > 1):
+                st.dataframe(detail.round(4), hide_index=True, width="stretch")
+                st.caption("Fill and closing prices use their own FX rates. Share changes include splits. "
+                           "Multiple fills in the same ticker are grouped together.")
+        summary[f"Fees ({account})"] = [v.returns.fees for v in views.values()]
+        summary["XIRR since funding"] = [rate_text(v.returns.xirr) for v in views.values()]
+        st.dataframe(summary.round(3), width="stretch")
+        st.caption(return_note(original.returns))
+    st.download_button("Save offline project",
+                       save_statement_snapshot(account, opening, activity, prices, balances, skipped, synthetic),
+                       "statement_project.json", "application/json", key="offline_statement", on_click="ignore",
+                       help="Includes activity, closing prices, balances, opening cash and skipped trades. " + PRIVACY)
+    st.subheader("Statement reconciliation")
+    st.caption(f"Closing cash in {account} and shares as of {end.date()}.")
+    if matched["Match"].all():
+        st.success("Original cash and all share quantities match the closing statement.")
+    st.dataframe(matched, hide_index=True, width="stretch")
+    with st.expander("Recorded activity"):
+        st.dataframe(pd.DataFrame([asdict(f) for f in fills if f.day <= end]), hide_index=True)
     ledger = pd.concat({k: v.daily for k, v in views.items()}, axis=1)
     ledger.columns = [" ".join(column) for column in ledger.columns]
     for name, view in views.items():
