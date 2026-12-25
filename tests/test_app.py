@@ -35,6 +35,8 @@ class InterfaceTests(unittest.TestCase):
         app.radio(key="workspace").set_value("Transaction log").run()
         self.assertFalse(app.exception)
         self.assertEqual(app.number_input(key="starting_cash").value, 200)
+        self.assertTrue(app.number_input(key="starting_cash").proto.set_value)
+        self.assertEqual(app.number_input(key="starting_cash").proto.value, 200)
         self.assertEqual(app.number_input(key="cash_rate").value, 3.5)
         self.assertEqual(app.date_input(key="end_date").value, date(2024, 12, 31))
         self.assertEqual(app.text_input(key="benchmark").value, "QQQ")

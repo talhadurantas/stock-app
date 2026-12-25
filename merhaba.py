@@ -220,6 +220,7 @@ def main():
         if "editor_draft" in state:
             state.editor_seed = state.pop("editor_draft")
             state.editor_version += 1
+            state.remount_log = True
         preserve_scenario_draft()
         project_controls()
         if show_statement():
@@ -232,6 +233,15 @@ def main():
     for key, default in dict(start_date=date(2013, 1, 1), end_date=date.today(), benchmark="SPY",
                              cash_rate=4.5, starting_cash=100.0).items():
         state.setdefault(key, default)
+    # Explicitly send saved inputs back to the browser after the controls
+    # unmount. A fast workspace switch can leave a field at its minimum even
+    # while the server is correctly replaying the retained amount.
+    if state.pop("remount_log", False):
+        for key in ("starting_cash", "cash_rate", "start_date", "end_date", "benchmark",
+                    "price_source", "account_currency", "report_currency", "currency_overrides",
+                    "hurdle_USD", "hurdle_TRY", "hurdle_As quoted"):
+            if key in state:
+                state[key] = state[key]
     with st.sidebar:
         st.header("Analysis settings")
         start = st.date_input("Start date", min_value=date(1900, 1, 1),
