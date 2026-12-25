@@ -1,4 +1,4 @@
-# Streamlit loads the light and dark themes at server startup.
+# Restart Streamlit with the home workspace and the bundled light and dark themes.
 altair==6.3.0
 exchange-calendars==4.13.3
 matplotlib==3.10.8

@@ -100,6 +100,10 @@ def main():
         browser = playwright.chromium.launch(channel="chrome", executable_path=os.getenv("PORTFOLIO_BROWSER_EXECUTABLE"))
         page = browser.new_page(viewport={"width": 1440, "height": 1050})
         frame = live_frame(page)
+        expect(frame.get_by_role("button", name="Build a portfolio")).to_be_visible()
+        expect(frame.get_by_role("button", name="Import broker CSV")).to_be_visible()
+        expect(frame.get_by_text("Open a saved project", exact=True)).to_be_visible()
+        expect(frame.locator("canvas.marks, svg.marks").first).to_be_visible(timeout=20_000)
         frame.get_by_role("button", name="Try the offline statement demo").click()
         expect(frame.get_by_text("Original cash and all share quantities match the closing statement.")).to_be_visible()
         expect(frame.get_by_text("+21.00 USD", exact=True)).to_be_visible()
@@ -112,11 +116,25 @@ def main():
         expect(frame.get_by_role("link", name="Trade ranking")).to_have_attribute("href", "#decision-impact")
         expect(frame.get_by_text("Broker CSV", exact=True)).to_be_visible()
         print("Offline sale explained by 20.00 USD before fees and 1.00 USD saved, with -2.48 pp drawdown change.", flush=True)
+        frame.get_by_role("button", name="Jul 04 · Buy 10 DEMO.IS").click()
+        expect(frame.get_by_text("-8.50 USD", exact=True)).to_be_visible(timeout=15_000)
+        frame.get_by_role("button", name="Jul 08 · Sell 2 DEMO").click()
+        expect(frame.get_by_text("+21.00 USD", exact=True)).to_be_visible(timeout=15_000)
+        wait_for_render(frame)
+        print("Home chart, import and setup paths present. Demo trade switches passed.", flush=True)
         if "--monitor" in sys.argv:
             browser.close()
             return
         from merhaba import EXAMPLES, table
-        frame.get_by_text("Transaction log", exact=True).click()
+        frame.get_by_text("Home", exact=True).click()
+        frame.get_by_role("button", name="Build a portfolio").click()
+        frame.get_by_role("spinbutton", name="Starting amount").fill("750")
+        frame.get_by_placeholder("AAPL, THYAO.IS").fill("AAPL, THYAO.IS")
+        frame.get_by_placeholder("50, 30").fill("50, 30")
+        frame.get_by_role("button", name="Create portfolio").click()
+        expect(frame.get_by_role("spinbutton", name="Starting cash")).to_have_value("750.00", timeout=15_000)
+        expect(frame.get_by_role("button", name="Run analysis", exact=True)).to_be_enabled()
+        print("Guided creation populated a mixed-market log with 750 USD.", flush=True)
         cash = table([("2024-03-04", "Initial", "", "", ""),
                       ("2024-03-05", "Deposit", "", "", ""),
                       ("2024-03-06", "Fee", "", "", "")])

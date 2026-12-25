@@ -2,6 +2,13 @@
 
 Replay a transaction log, change individual decisions in a separate scenario, and compare both with the original holdings and a benchmark. The app reports actual account money, performance per 100, maximum drawdown, and the contribution of each holding.
 
+## Getting started
+
+- **Try the offline statement demo** opens a fictional US and Istanbul portfolio. Choose a trade to replay without it. The change in balance and the change in the largest drop are shown together. Expand the selection to skip more than one trade.
+- **Build a portfolio** creates an opening row from the funding date, starting cash and currency. Leave tickers blank for cash, or use comma-separated symbols and optional percentages. The setup uses SPY and zero interest and risk-free rates. Review the settings before running the analysis. Replacing an existing draft requires a checkbox.
+- **Import broker CSV** opens the broker converter. Supply closing prices and balances to check the replay. Remove personal fields first.
+- **Open a saved project** restores a JSON file. You can also select **Transaction log** for the editable example and CSV import, or **Brokerage statement** to work with recorded trades.
+
 ## Appearance
 
 Choose System, Light or Dark from the top-right **⋮** menu. The original path is solid blue and the what-if path is dashed purple. For a statement, switch between the account balance and a starting value of 100 adjusted for deposits and withdrawals. The comparison uses the same recorded activity and fees in both chart views.
@@ -17,7 +24,7 @@ python -m pip install -r requirements.txt
 python -m streamlit run merhaba.py
 ```
 
-Use `python3` in the first command if it already points to Python 3.12. Streamlit opens the app in your browser. Select **Run analysis** to try the preloaded tech example, or use **Import or export transaction CSV** to load your previous transaction export. Yahoo Finance price downloads require internet access. For a licensed or internally supplied history, choose **Price history → Adjusted-close CSV** in the sidebar. Supply one row per date and ticker with columns `Date,Ticker,Adjusted close`, including the benchmark and `TRY=X` when converting USD and TRY. Include the last benchmark and FX observations on or before funding. This path uses only the uploaded snapshot. Comparison JSON remembers the selected source and the two logs. Reattach the CSV when reopening it.
+Use `python3` in the first command if it already points to Python 3.12. Streamlit opens the app in your browser. Select **Transaction log** and **Run analysis** to try the preloaded tech example, or use **Import or export transaction CSV** to load your previous transaction export. Yahoo Finance price downloads require internet access. For a licensed or internally supplied history, choose **Price history → Adjusted-close CSV** in **Advanced settings**. Supply one row per date and ticker with columns `Date,Ticker,Adjusted close`, including the benchmark and `TRY=X` when converting USD and TRY. Include the last benchmark and FX observations on or before funding. This path uses only the uploaded snapshot. Comparison JSON remembers the selected source and the two logs. Reattach the CSV when reopening it.
 
 You can switch between **Transaction log** and **Brokerage statement** during a session. Your edits, settings, skipped trades and uploads will still be there when you return. Use the remove button next to a retained file to clear it. Save a comparison before leaving the session. Opening a saved comparison clears any previous price attachment so you can supply the correct history.
 
@@ -39,7 +46,7 @@ The JSON contains readable financial data. Keep it private. Remove personal fiel
 1. Select **Brokerage statement → Broker CSV**. Enter the account currency and the cash balance immediately before the first activity. Start with an all-cash account.
 2. Choose your format and upload one UTF-8 file. Choose the time zone for timestamps without an offset. Explicit offsets take precedence. Review the UTC dates, prices, quantities, fees and FX in the preview.
 3. Choose **Use this activity for the replay**. Attach independent unadjusted closes and closing balances using the existing templates. The app checks the original account before showing the comparison. You can also download just the converted activity.
-4. Use **Jump to** in the sidebar to reach reconciliation, skipped trades, price freshness or the trade ranking. In the transaction log, the shortcuts lead to the editor, returns, account, ranking and exports.
+4. Use the links below the workspace navigation to reach reconciliation, skipped trades, price freshness or the trade ranking. In the transaction log, the shortcuts lead to the editor, returns, account, ranking and exports.
 
 ### English or Turkish CSV
 
@@ -71,7 +78,7 @@ The Tech growth and Value play examples both leave 10% of the opening balance in
 
 Turn on **Compare a what-if scenario**. The app copies the current log. Check **Skip** on a scenario row or edit its date, tickers, weights, partial sale, cash flow or fee. In the Tech growth example, skip the 2017 MSFT-to-INTC switch to measure its effect with the 2022 rebalance still in place. **Copy current original into scenario** makes a fresh copy.
 
-Choose **Run analysis**. Both versions use one quote snapshot, starting balance, funding date, portfolio valuation dates and currency settings. A sale of an unheld position identifies the scenario row and leaves the original results visible. A scenario with all rows skipped holds its starting cash. Switch the growth chart to a logarithmic scale in the sidebar or hover over trade markers for the orders and remaining cash.
+Choose **Run analysis**. Both versions use one quote snapshot, starting balance, funding date, portfolio valuation dates and currency settings. A sale of an unheld position identifies the scenario row and leaves the original results visible. A scenario with all rows skipped holds its starting cash. Switch the growth chart to a logarithmic scale in **Advanced settings** or hover over trade markers for the orders and remaining cash.
 
 Use **Save and reopen comparisons** to download both editable logs, skipped rows and financial settings as one JSON file. Open that file to resume in another session and run the analysis against available quotes. Daily CSVs and reports preserve results for a particular run.
 
@@ -135,7 +142,7 @@ Detailed statistics and the summary report include annualized tracking error and
 
 - The original log's first date sets the shared funding date. Valuation dates cover the exchanges used by the logs and the account cash market. US equities use the XNYS calendar and Istanbul listings use XIST, including shortened sessions. Each order waits for its own exchange. Other suffixed listings use their observed sessions and an assumed 23:59 UTC close. A mixed basket fills in parts. Its unspent allocation stays reserved. A switch or rebalance funds purchases only after the last sale, at the same or a later close. A whole-account rebalance waits for earlier open orders before taking its inventory. Independent single-market orders can still execute on their own exchange. The execution table records the leg and its UTC close. The positions held at the previous close earn the price change into the execution close.
 - The ledger tracks fractional units using Yahoo's split- and dividend-adjusted closes. These units model reinvested total returns. Between trades, portfolio weights drift with market values. Trading uses the entered fees and assumes zero slippage and taxes.
-- Cash earns the annual effective rate entered in the sidebar, compounded on each account-market session after the first account-market close on or after funding (252 sessions per year). USD uses New York and TRY uses Istanbul. As quoted uses Istanbul for an all-Istanbul log and New York otherwise. A sale at today's close starts earning interest over the next session.
+- Cash earns the annual effective rate entered in **Advanced settings**, compounded on each account-market session after the first account-market close on or after funding (252 sessions per year). USD uses New York and TRY uses Istanbul. As quoted uses Istanbul for an all-Istanbul log and New York otherwise. A sale at today's close starts earning interest over the next session.
 - Buy and hold keeps the shares and cash remaining immediately after the first transaction, including when several rows execute at the same close. Its cash earns the selected rate. The passive portfolio tracks its original composition independently of subsequent external flows. When the window starts at funding, opening fees count against the initial 100. A window beginning later rebases each curve to its first reported close. The account tables retain actual amounts.
 - Trades require fresh prices for every position being bought or sold. When a needed price is missing, the app requests the affected symbols once more and keeps prices already received. If the retry still cannot price a trade, the error identifies the missing data. On a valuation day, an existing holding can use its last available close. The app lists affected symbols and session counts for each strategy.
 - Transactions that place no orders appear next to the performance summary with the log row and reason. This includes earlier rows replayed to establish opening holdings. The daily CSV includes the scenario when enabled, account money, and daily return contributions. The text report includes the comparison and the transaction history.
@@ -153,6 +160,6 @@ The offline tests cover portfolio and buy-and-hold accounting, trade execution, 
 
 This project runs from `merhaba.py` on the `main` branch. The supporting Python modules and `requirements.txt` live alongside it. [Open the portfolio app](https://stock-app-drkienpnjsbecpxcxo3ina.streamlit.app)
 
-The sidebar shows a build identifier calculated from the app modules, theme configuration, stylesheet, dependencies file and example CSVs. The browser test waits up to five minutes for that build before verifying the demo. This catches a previous version still serving requests after a merge.
+The footer shows a build identifier calculated from the app modules, theme configuration, stylesheet, dependencies file and example CSVs. The browser test waits up to five minutes for that build before verifying the demo. This catches a previous version still serving requests after a merge.
 
 **Monitor deployed portfolio** runs daily at 06:17 UTC and can also be started from GitHub Actions. It checks the build, example reconciliation, USD 21 impact, fee attribution, drawdown, ranking and offline project controls without contacting Yahoo Finance. A failed check appears in Actions. To run it locally with Chrome and Playwright installed, use `PYTHONPATH=. python tests/smoke_release.py --monitor`. Set `PORTFOLIO_APP_URL` to point to a local server instead of the public site.
