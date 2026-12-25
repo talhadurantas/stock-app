@@ -74,8 +74,9 @@ def editor():
         state.editor_seed = table(EXAMPLES["Tech growth"])
         state.editor_version = 0
     st.subheader("Transactions", anchor="transaction-log")
+    message = st.empty()
     if "editor_message" in state:
-        st.success(state.pop("editor_message"))
+        message.success(state.pop("editor_message"))
     with st.expander("Transaction rules", icon=":material/help_outline:"):
         st.markdown(
             "**Initial** and **Rebalance** allocate percentages of total value. "
@@ -192,9 +193,13 @@ def restore_project(filename, content):
 
 
 def project_controls(original=None, alternate=None, settings=None):
-    home = st.session_state.workspace == "Home"
+    state = st.session_state
+    home = state.workspace == "Home"
+    # A file selection reruns the script and may move this panel when a
+    # temporary editor message disappears. Keep the explicit Open action in view.
+    expanded = bool(state.get("project_error")) or state.get("project_file") is not None
     with st.expander("Open a saved project" if home else "Save and reopen comparisons",
-                     icon=":material/folder_open:", expanded=bool(st.session_state.get("project_error"))):
+                     icon=":material/folder_open:", key="project_panel", expanded=expanded):
         st.caption("Choose a project or comparison JSON file. "
                    "Save an offline project after running an analysis to include its prices.")
         uploaded = session_upload("Saved comparison JSON", "project_file", kind="json")

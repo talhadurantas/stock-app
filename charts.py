@@ -17,10 +17,11 @@ def statement_chart(views, measure, account, *, compact=False):
     names = list(series)
     title = f"Balance ({account})" if measure == "Balance" else measure
     legend = None if compact else alt.Legend(title=None, orient="bottom")
+    dates = alt.Axis(tickCount=4, format="%b %d", grid=False) if compact else alt.Axis(tickCount=5, grid=False)
     return alt.Chart(series.rename_axis("Date").reset_index()).transform_fold(
         names, as_=["History", "Amount"]
     ).mark_line(point=len(series) <= 20, strokeWidth=2.7).encode(
-        x=alt.X("Date:T", title=None, axis=alt.Axis(tickCount=4, format="%b %d", grid=False)),
+        x=alt.X("Date:T", title=None, axis=dates),
         y=alt.Y("Amount:Q", title=None if compact else title, scale=alt.Scale(zero=False),
                 axis=alt.Axis(tickCount=4, format=",.0f") if compact else alt.Axis(tickCount=5)),
         color=alt.Color("History:N", scale=alt.Scale(domain=names, range=[BLUE, VIOLET][:len(names)]),
