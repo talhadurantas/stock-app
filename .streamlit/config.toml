@@ -1,0 +1,25 @@
+[theme]
+font = "sans serif"
+headingFontWeights = [700, 650, 600, 600, 600, 600]
+headingFontSizes = ["1.85rem", "1.45rem", "1.18rem", "1.06rem", "1rem", "1rem"]
+baseRadius = "0.8rem"
+buttonRadius = "0.65rem"
+showWidgetBorder = true
+
+[theme.light]
+primaryColor = "#295DDB"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F3F6FC"
+textColor = "#18263E"
+borderColor = "#DAE2EF"
+linkColor = "#2354C7"
+chartCategoricalColors = ["#285ED9", "#8846CF", "#008476", "#BD650F", "#BF4566"]
+
+[theme.dark]
+primaryColor = "#7FA9FF"
+backgroundColor = "#0E1522"
+secondaryBackgroundColor = "#172234"
+textColor = "#EDF3FF"
+borderColor = "#30415B"
+linkColor = "#92B8FF"
+chartCategoricalColors = ["#80ADFF", "#C69DFF", "#46D4BE", "#FFB870", "#FF90AD"]

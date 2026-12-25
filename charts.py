@@ -7,6 +7,29 @@ from analytics import drawdown
 from portfolio import BUY_AND_HOLD
 
 
+# These mid-tones also remain distinct when a reader switches appearance mid-session.
+BLUE, VIOLET, TEAL, ORANGE = "#477BE7", "#9E61E5", "#179888", "#D17B29"
+
+
+def statement_chart(views, measure, account):
+    """Keep original and simulated paths identifiable even without color."""
+    series = pd.DataFrame({name: v.daily[measure] for name, v in views.items()})
+    names = list(series)
+    title = f"Balance ({account})" if measure == "Balance" else measure
+    return alt.Chart(series.rename_axis("Date").reset_index()).transform_fold(
+        names, as_=["History", "Amount"]
+    ).mark_line(point=len(series) <= 20, strokeWidth=2.7).encode(
+        x=alt.X("Date:T", title=None, axis=alt.Axis(tickCount=5)),
+        y=alt.Y("Amount:Q", title=title, scale=alt.Scale(zero=False)),
+        color=alt.Color("History:N", scale=alt.Scale(domain=names, range=[BLUE, VIOLET][:len(names)]),
+                        legend=alt.Legend(title=None, orient="bottom")),
+        strokeDash=alt.StrokeDash("History:N", legend=None,
+                                  scale=alt.Scale(domain=names, range=[[1, 0], [6, 4]][:len(names)])),
+        tooltip=[alt.Tooltip("Date:T", format="%d %b %Y"), "History:N",
+                 alt.Tooltip("Amount:Q", title=title, format=",.2f")],
+    ).properties(height=245)
+
+
 def trade_markers(result, strategy):
     rows = []
     for day, events in result.executions.groupby("Executed", sort=False):
@@ -32,11 +55,11 @@ def trade_markers(result, strategy):
 
 def growth_chart(result, alternative, *, markers=True, shade=False, logarithmic=False):
     frame = result.ledger[["Portfolio", BUY_AND_HOLD, "Benchmark"]].copy()
-    colors = ["#176a78", "#7451a4", "#a75020"]
+    colors = [BLUE, TEAL, ORANGE]
     dashes = [[1, 0], [6, 3], [3, 3]]
     if alternative is not None:
         frame["Scenario"] = alternative.ledger["Portfolio"]
-        colors.append("#0079c4")
+        colors.append(VIOLET)
         dashes.append([9, 2, 2, 2])
     names = frame.columns.tolist()
     color = alt.Color("Strategy:N", scale=alt.Scale(domain=names, range=colors),
