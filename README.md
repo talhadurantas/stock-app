@@ -9,6 +9,14 @@ Replay a transaction log, change individual decisions in a separate scenario, an
 - **Import broker CSV** opens the broker converter. Supply closing prices and balances to check the replay. Remove personal fields first.
 - **Open a saved project** restores a JSON file. You can also select **Transaction log** for the editable example and CSV import, or **Brokerage statement** to work with recorded trades.
 
+## Portfolio replay
+
+Open the statement demo or run a transaction log. The replay starts at the last close. Press **Play** to watch it from the beginning. Drag the date slider, use its arrow keys, or select a point on the chart. On long histories, playback samples closes and pauses at activity dates. The slider reaches every valuation.
+
+- Dots and the previous and next buttons show the original activity on that date. Values and allocation reflect the close after **all** of that day's activity. The ring shows the five largest holdings, any remaining holdings as **Other**, and cash in the reporting currency. Switch between the two paths to compare allocations.
+- **Preview without this trade** compares the original with just that trade removed, including any other legs of the same instruction. Later rules or booked fills are replayed using the existing prices. An invalid replay explains the conflict. **Clear preview** returns to your configured comparison.
+- A preview affects only the replay panel. To save or export a change, use the skipped-trades selector or edit the scenario log. Earlier closing prices are flagged when used.
+
 ## Appearance
 
 Choose System, Light or Dark from the top-right **⋮** menu. The original path is solid blue and the what-if path is dashed purple. For a statement, switch between the account balance and a starting value of 100 adjusted for deposits and withdrawals. The comparison uses the same recorded activity and fees in both chart views.

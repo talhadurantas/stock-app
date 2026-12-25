@@ -138,10 +138,12 @@ class StatementResult:
     cash: float
     last_close_dates: dict[str, pd.Timestamp]
     returns: AccountReturn
+    positions: list[dict[str, float]] | None = None  # Account money, in daily index order.
 
 
 def replay_statement(fills, closes, opening_cash, end, *, skipped=()):
-    return replay_timeline(statement_timeline(fills, closes, end), opening_cash, skipped=skipped)
+    return replay_timeline(statement_timeline(fills, closes, end), opening_cash, skipped=skipped,
+                           capture_positions=True)
 
 
 def statement_timeline(fills, closes, end):
@@ -159,7 +161,9 @@ def statement_timeline(fills, closes, end):
     return [(day, activities.get(day, ()), quotes.get(day, {})) for day in days]
 
 
-def replay_timeline(timeline, opening_cash, *, skipped=()):
+def replay_timeline(timeline, opening_cash, *, skipped=(), capture_positions=False):
+    # Ranking replays need only totals. Keep the sparse closing book for a visible path.
+    positions = [] if capture_positions else None
     if not isfinite(opening_cash) or opening_cash < 0:
         raise PortfolioError("Opening cash must be finite and nonnegative.")
     cash, fund_units, nav = float(opening_cash), opening_cash / 100, 100.0
@@ -217,13 +221,15 @@ def replay_timeline(timeline, opening_cash, *, skipped=()):
         balance = cash + fsum(q * marks[t] for t, q in holdings.items())
         if fund_units > 0:
             nav = balance / fund_units
+        if positions is not None:
+            positions.append({t: q * marks[t] for t, q in holdings.items()})
         records.append((day, balance, cash, flow, fees, nav, carried))
     daily = pd.DataFrame(records, columns=[
         "Date", "Balance", "Cash", "External flow", "Fees", "Performance per 100", "Carried closes",
     ]).set_index("Date")
     returns = account_return(daily.index[0], opening_cash, daily["External flow"].items(), daily.index[-1],
                              daily.Balance.iloc[-1], daily.Fees.sum())
-    return StatementResult(daily, holdings, cash, {t: close_dates[t] for t in holdings}, returns)
+    return StatementResult(daily, holdings, cash, {t: close_dates[t] for t in holdings}, returns, positions)
 
 
 def reconcile(result, expected):

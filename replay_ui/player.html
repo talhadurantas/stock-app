@@ -1,0 +1,51 @@
+<section id="replay" aria-label="Portfolio replay">
+  <div class="header">
+    <h3>Portfolio replay</h3>
+    <time id="date"></time>
+  </div>
+  <div id="notice" role="status" hidden>
+    <div><strong id="scenario"></strong><div id="impact"></div></div>
+    <button id="reset">Clear preview</button>
+  </div>
+  <div class="panels">
+    <div class="chart">
+      <div class="readout">
+        <div><small class="series">Original</small><strong id="value"></strong></div>
+        <div id="compare"><small class="series" id="alternate"></small><strong id="otherValue"></strong></div>
+        <div id="difference"><small>Difference</small><strong id="delta"></strong></div>
+        <small id="unit"></small>
+      </div>
+      <svg id="plot" role="img" aria-label="Portfolio history"></svg>
+      <div class="controls">
+        <button id="play" class="primary"><span aria-hidden="true"></span><span>Play</span></button>
+        <button id="previous" aria-label="Previous activity" title="Previous activity">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4v12M15 4l-8 6 8 6Z"/></svg>
+        </button>
+        <input id="slider" type="range" aria-label="Valuation date" min="0" step="1">
+        <button id="next" aria-label="Next activity" title="Next activity">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16 4v12M5 4l8 6-8 6Z"/></svg>
+        </button>
+      </div>
+      <small id="hint"></small>
+    </div>
+    <div class="activity">
+      <div class="header"><h4>Original activity</h4><small id="when"></small></div>
+      <div id="events"></div>
+    </div>
+    <div class="allocation">
+      <div class="header">
+        <h4>Allocation</h4>
+        <div id="switch" role="group" aria-label="Allocation history">
+          <button id="original">Original</button><button id="other"></button>
+        </div>
+      </div>
+      <div class="allocationBody">
+        <div id="ring" aria-hidden="true">
+          <div><small id="money"></small><strong id="total"></strong></div>
+        </div>
+        <div id="legend" role="list" aria-label="Closing holdings"></div>
+      </div>
+    </div>
+  </div>
+  <div id="stale" hidden></div>
+</section>

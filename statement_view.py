@@ -9,11 +9,11 @@ import streamlit as st
 
 from analytics import drawdown
 from broker_view import broker_activity
-from charts import statement_chart
 from currencies import SUPPORTED
 from decision_view import rate_text, return_note, show_decisions
 from decisions import statement_breakdown, statement_decisions
 from offline import PRIVACY, save_statement_snapshot
+from replay_view import statement_player
 from statements import read_balances, read_closes, read_fills, reconcile, replay_statement
 from transactions import PortfolioError
 from uploads import session_upload
@@ -183,7 +183,7 @@ def show_statement():
         with st.container(border=True):
             measure = st.radio("Chart measure", ["Balance", "Performance per 100"], horizontal=True,
                                key="statement_measure", persist_state="session")
-            st.altair_chart(statement_chart(views, measure, account), width="stretch")
+            statement_player(views, fills, closes, opening, end, account, measure)
             st.caption("Balance includes cash flows. Performance per 100 adjusts for deposits and withdrawals.")
         if "What-if" in views:
             detail = statement_breakdown(fills, skipped, closes, original, views["What-if"])
