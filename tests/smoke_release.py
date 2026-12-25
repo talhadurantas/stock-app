@@ -43,6 +43,12 @@ def live_frame(page):
     raise AssertionError(f"After five minutes, expected {expected} at {APP_URL}. Last observed {last_seen}.")
 
 
+def wait_for_render(frame):
+    # Streamlit paints controls progressively. Do not edit or replace an
+    # upload while the previous workspace is still finishing its rerun.
+    expect(frame.get_by_role("button", name="Stop", exact=True)).to_be_hidden(timeout=30_000)
+
+
 def replay(frame, original, skip, start, end, initial, rate, *, name, report="USD"):
     from projects import duplicate_log, save_project
     variant = duplicate_log(original)
@@ -50,6 +56,7 @@ def replay(frame, original, skip, start, end, initial, rate, *, name, report="US
     settings = dict(start_date=start, end_date=end, benchmark="SPY", cash_rate=rate, starting_cash=initial,
                     account_currency="USD", report_currency=report, currency_overrides="")
     blob = save_project(original, variant, settings)
+    wait_for_render(frame)
     uploader = frame.locator('[data-testid="stFileUploader"]').filter(has_text="Saved comparison JSON")
     if not uploader.is_visible():
         frame.get_by_text("Save and reopen comparisons", exact=True).click()
@@ -57,7 +64,11 @@ def replay(frame, original, skip, start, end, initial, rate, *, name, report="US
     uploader.locator('input[type=file]').set_input_files(
         {"name": f"{name}.json", "mimeType": "application/json", "buffer": blob})
     expect(uploader.get_by_text(f"{name}.json", exact=True)).to_be_visible(timeout=20_000)
-    expect(open_button).to_be_enabled(timeout=20_000)
+    try:
+        expect(open_button).to_be_enabled(timeout=20_000)
+    except AssertionError:
+        print(f"After selecting {name}.json: {frame.locator('body').inner_text()[:3000]}", flush=True)
+        raise
     open_button.click()
     try:
         expect(frame.get_by_text(f"Last opened {name}.json", exact=True)).to_be_attached(timeout=12_000)
@@ -79,6 +90,8 @@ def replay(frame, original, skip, start, end, initial, rate, *, name, report="US
     expect(frame.get_by_role("heading", name="Account value and investment gain")).to_be_visible()
     chart = frame.locator("canvas.marks, svg.marks").first
     expect(chart).to_be_visible(timeout=25_000)
+    expect(frame.get_by_role("heading", name="Exports")).to_be_visible(timeout=30_000)
+    wait_for_render(frame)
     return comparison.inner_text()
 
 
@@ -117,6 +130,8 @@ def main():
         expect(frame.get_by_text("Decision analysis CSV", exact=True)).to_be_visible()
         frame.get_by_text("Transaction log", exact=True).click()
         expect(frame.get_by_text(re.compile("^Scenario minus original:"))).to_have_text(result, timeout=20_000)
+        expect(frame.get_by_role("heading", name="Exports")).to_be_visible(timeout=30_000)
+        wait_for_render(frame)
         expect(frame.get_by_role("spinbutton", name="Starting cash")).to_have_value("1000.00")
         print("Workspace round trip preserved the balance, edited scenario and result.", flush=True)
         tech = replay(frame, table(EXAMPLES["Tech growth"]), 2, date(2013,1,1), date(2024,12,31), 100, 4.5, name="tech")
