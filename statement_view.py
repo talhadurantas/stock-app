@@ -9,6 +9,7 @@ import streamlit as st
 
 from analytics import drawdown
 from broker_view import broker_activity
+from charts import statement_chart
 from currencies import SUPPORTED
 from decision_view import rate_text, return_note, show_decisions
 from decisions import statement_breakdown, statement_decisions
@@ -151,12 +152,23 @@ def show_statement():
                              "Ending value per 100": view.daily["Performance per 100"].iloc[-1],
                              "Worst drawdown (%)": 100 * drawdown(view.daily["Performance per 100"], 100)[0].min()}
                             for name, view in views.items()]).set_index("History")
+    with st.grid(columns=4 if "What-if" in views else 2, min_column_width=193):
+        if "What-if" in views:
+            diff = summary.loc["What-if"] - summary.loc["Original"]
+            st.metric("Estimated change in ending balance" if estimated else "Change in ending balance",
+                      f"{diff.iloc[0]:+,.2f} {account}", border=True)
+            st.metric("Change in worst drawdown", f"{diff.iloc[2]:+.2f} pp", border=True)
+        for name, row in summary.iterrows():
+            qualifier = " (estimate)" if estimated else ""
+            st.metric(f"{name} balance{qualifier}", f"{row.iloc[0]:,.2f} {account}", border=True)
+        if "What-if" not in views:
+            st.metric("Worst drawdown", f"{summary.iloc[0, 2]:.2f}%", border=True)
+    with st.container(border=True):
+        measure = st.radio("Chart measure", ["Balance", "Performance per 100"], horizontal=True,
+                           key="statement_measure", persist_state="session")
+        st.altair_chart(statement_chart(views, measure, account), width="stretch")
+        st.caption("Balance includes cash flows. Performance per 100 adjusts for deposits and withdrawals.")
     if "What-if" in views:
-        diff = summary.loc["What-if"] - summary.loc["Original"]
-        left, right = st.columns(2)
-        left.metric("Estimated change in ending balance" if estimated else "Change in ending balance",
-                    f"{diff.iloc[0]:+,.2f} {account}")
-        right.metric("Change in worst drawdown", f"{diff.iloc[2]:+.2f} pp")
         detail = statement_breakdown(fills, skipped, closes, original, views["What-if"])
         st.markdown(f"**Why the balance changed** · {account}")
         if len(skipped) == 1 and pd.notna(detail.iloc[0]["Closing price"]):
@@ -174,8 +186,6 @@ def show_statement():
     summary["XIRR since funding"] = [rate_text(v.returns.xirr) for v in views.values()]
     st.dataframe(summary.round(3), width="stretch")
     st.caption(return_note(original.returns))
-    curves = pd.DataFrame({k: v.daily["Performance per 100"] for k, v in views.items()})
-    st.line_chart(curves, y_label="Performance per 100")
     ledger = pd.concat({k: v.daily for k, v in views.items()}, axis=1)
     ledger.columns = [" ".join(column) for column in ledger.columns]
     for name, view in views.items():

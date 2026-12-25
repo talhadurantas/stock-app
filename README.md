@@ -2,6 +2,10 @@
 
 Replay a transaction log, change individual decisions in a separate scenario, and compare both with the original holdings and a benchmark. The app reports actual account money, performance per 100, maximum drawdown, and the contribution of each holding.
 
+## Appearance
+
+Choose System, Light or Dark from the top-right **⋮** menu. The original path is solid blue and the what-if path is dashed purple. For a statement, switch between the account balance and a starting value of 100 adjusted for deposits and withdrawals. The comparison uses the same recorded activity and fees in both chart views.
+
 ## Run locally
 
 Open a terminal in the repository root. These commands use Python 3.12.
@@ -149,6 +153,6 @@ The offline tests cover portfolio and buy-and-hold accounting, trade execution, 
 
 This project runs from `merhaba.py` on the `main` branch. The supporting Python modules and `requirements.txt` live alongside it. [Open the portfolio app](https://stock-app-drkienpnjsbecpxcxo3ina.streamlit.app)
 
-The sidebar shows a build identifier calculated from the app modules, dependencies file and example CSVs. The browser test waits up to five minutes for that build before verifying the demo. This catches a previous version still serving requests after a merge.
+The sidebar shows a build identifier calculated from the app modules, theme configuration, stylesheet, dependencies file and example CSVs. The browser test waits up to five minutes for that build before verifying the demo. This catches a previous version still serving requests after a merge.
 
 **Monitor deployed portfolio** runs daily at 06:17 UTC and can also be started from GitHub Actions. It checks the build, example reconciliation, USD 21 impact, fee attribution, drawdown, ranking and offline project controls without contacting Yahoo Finance. A failed check appears in Actions. To run it locally with Chrome and Playwright installed, use `PYTHONPATH=. python tests/smoke_release.py --monitor`. Set `PORTFOLIO_APP_URL` to point to a local server instead of the public site.

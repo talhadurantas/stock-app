@@ -1,0 +1,72 @@
+/* Native theme colors follow the reader's appearance settings, including in the editor. */
+[data-testid="stMainBlockContainer"] {
+    max-width: 1280px;
+    padding: 4.25rem clamp(1rem, 4vw, 4rem) 4rem;
+}
+.pv-brand {
+    display: flex;
+    align-items: center;
+    gap: .7rem;
+    padding-bottom: .9rem;
+    border-bottom: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+}
+.pv-mark {
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    gap: 3px;
+    width: 36px;
+    height: 36px;
+    border-radius: 11px;
+    background: #2b60e1;
+    padding-bottom: 8px;
+}
+.pv-mark::before, .pv-mark::after {
+    content: "";
+    width: 4px;
+    border-radius: 4px;
+    background: white;
+}
+.pv-mark::before { height: 10px; box-shadow: 7px -5px white, 7px 0 white; margin-right: 7px; }
+.pv-mark::after { height: 20px; }
+.pv-brand h1 {
+    margin: 0;
+    padding: 0;
+    letter-spacing: -.045em;
+    font-weight: 690;
+    font-size: 1.35rem;
+    line-height: 1.3;
+}
+[data-testid="stMain"] :is(h2, h3) { letter-spacing: -.032em; }
+[data-testid="stMetric"] {
+    background: color-mix(in srgb, #5689ef 6%, transparent);
+    border-radius: .85rem;
+    font-variant-numeric: tabular-nums;
+}
+[data-testid="stMetricValue"] {
+    font-size: clamp(1.32rem, 2.2vw, 1.95rem);
+    letter-spacing: -.045em;
+    line-height: 1.3;
+}
+[data-testid="stMetricValue"] > div {
+    overflow-wrap: anywhere;
+    white-space: normal;
+}
+[data-testid="stMetricLabel"] .stMarkdownEllipsis,
+[data-testid="stMetricLabel"] p {
+    white-space: normal;
+    line-height: 1.3;
+    font-weight: 530;
+    overflow-wrap: anywhere;
+}
+[data-testid="stSidebar"] [data-testid="stHeading"] h2 { font-size: 1.1rem; }
+[data-testid="stMain"] [data-testid="stBaseButton-primary"] {
+    font-weight: 600;
+    min-height: 2.75rem;
+}
+[data-testid="stMain"] [data-testid="stBaseButton-primary"] p { font-weight: 600; }
+@media (max-width: 640px) {
+    [data-testid="stMainBlockContainer"] { padding: 3.9rem 1rem 4rem; }
+    .pv-brand h1 { font-size: 1.2rem; }
+    [data-testid="stMain"] button { min-height: 2.75rem; }
+}

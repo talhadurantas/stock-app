@@ -4,6 +4,7 @@ from hashlib import sha256
 import pandas as pd
 import streamlit as st
 
+from appearance import appearance_hint, brand
 from results import show_results
 from statement_view import FILES, open_demo, show_statement, skip_key, statement_key
 from uploads import attach_upload, forget_upload, session_upload
@@ -18,7 +19,7 @@ from portfolio import (
 )
 
 
-st.set_page_config(page_title="Portfolio Visualizer", layout="wide")
+st.set_page_config(page_title="Portfolio Visualizer", page_icon=":material/monitoring:", layout="wide")
 get_prices = st.cache_data(ttl=3600, show_spinner=False)(load_prices)
 EXAMPLES = {
     "Tech growth": [
@@ -74,7 +75,7 @@ def editor():
     st.subheader("Transaction log")
     if "editor_message" in state:
         st.success(state.pop("editor_message"))
-    with st.expander("Transaction rules"):
+    with st.expander("Transaction rules", icon=":material/help_outline:"):
         st.markdown(
             "**Initial** and **Rebalance** allocate percentages of total value. "
             "Leave Buy empty to hold everything in cash. **Buy** spends percentages of available cash. "
@@ -95,7 +96,7 @@ def editor():
     for control, name in ((tech, "Tech growth"), (value, "Value play")):
         if control.button(name + " example", width="stretch"):
             replace_draft(table(EXAMPLES[name]), f"Loaded the {name.lower()} example.")
-    with st.expander("Import or export transaction CSV"):
+    with st.expander("Import or export transaction CSV", icon=":material/swap_vert:"):
         uploaded = session_upload("Transaction CSV", "csv_file",
                                   help="Use a transaction CSV exported by this or the previous app.")
         use_file, download = st.columns(2)
@@ -190,7 +191,7 @@ def restore_project(filename, content):
 
 
 def project_controls(original=None, alternate=None, settings=None):
-    with st.expander("Save and reopen comparisons"):
+    with st.expander("Save and reopen comparisons", icon=":material/folder_open:"):
         st.caption("Open an offline project from either workspace or an earlier comparison JSON. "
                    "Save an offline project after running an analysis to include its prices.")
         uploaded = session_upload("Saved comparison JSON", "project_file", kind="json")
@@ -207,17 +208,19 @@ def project_controls(original=None, alternate=None, settings=None):
 
 
 def main():
-    st.title("Portfolio Visualizer")
+    brand()
     state = st.session_state
     state.setdefault("workspace", "Brokerage statement" if st.query_params.get("demo") == "statement" else "Transaction log")
     workspace = st.sidebar.radio("Workspace", ["Transaction log", "Brokerage statement"], key="workspace")
     jump = st.sidebar.empty()
+    appearance_hint()
     if workspace == "Brokerage statement":
         # Data editors store deltas against a seed. Restore the edited tables
         # under fresh keys so additions and deletions are applied exactly once.
         if "editor_draft" in state:
             state.editor_seed = state.pop("editor_draft")
             state.editor_version += 1
+            state.remount_log = True
         preserve_scenario_draft()
         project_controls()
         if show_statement():
@@ -225,11 +228,20 @@ def main():
                           "[Price check](#price-freshness) · [Trade ranking](#decision-impact)")
         st.sidebar.caption(f"App build {build_id()}")
         return
-    st.button("Try the offline statement demo", on_click=open_demo, key="offline_demo")
+    st.button("Try the offline statement demo", icon=":material/play_circle:", on_click=open_demo, key="offline_demo")
     st.caption("Compare your transactions with holding your original investments and with a market benchmark.")
     for key, default in dict(start_date=date(2013, 1, 1), end_date=date.today(), benchmark="SPY",
                              cash_rate=4.5, starting_cash=100.0).items():
         state.setdefault(key, default)
+    # Explicitly send saved inputs back to the browser after the controls
+    # unmount. A fast workspace switch can leave a field at its minimum even
+    # while the server is correctly replaying the retained amount.
+    if state.pop("remount_log", False):
+        for key in ("starting_cash", "cash_rate", "start_date", "end_date", "benchmark",
+                    "price_source", "account_currency", "report_currency", "currency_overrides",
+                    "hurdle_USD", "hurdle_TRY", "hurdle_As quoted"):
+            if key in state:
+                state[key] = state[key]
     with st.sidebar:
         st.header("Analysis settings")
         start = st.date_input("Start date", min_value=date(1900, 1, 1),

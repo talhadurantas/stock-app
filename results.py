@@ -10,13 +10,12 @@ from matplotlib.ticker import PercentFormatter
 
 from analytics import (PERCENT_METRICS, active_returns, benchmark_stats, daily_returns, drawdown,
                        holding_breakdown, monthly_returns, rolling_metrics, stats)
-from charts import growth_chart
+from charts import BLUE, ORANGE, growth_chart
 from decision_view import rate_text, return_note, show_decisions
 from decisions import balance_changes, portfolio_decisions
 from transactions import BUY_AND_HOLD, export_log
 
 
-BLUE, ORANGE = "#176a78", "#a75020"
 PERFORMANCE_NAMES = {"Portfolio": "Portfolio Value", "Benchmark": "Benchmark Value", "Cash": "Cash Value"}
 
 
@@ -65,7 +64,7 @@ def risk_charts(result, bench, compare_rolling, risk_free_rate):
         monthly_stats = st.columns(4)
         for column, name, n in zip(monthly_stats, ["Average month", "Median month", "Best month", "Worst month"],
                                    [months.mean(), months.median(), months.max(), months.min()]):
-            column.metric(name, f"{n:.2%}")
+            column.metric(name, f"{n:.2%}", border=True)
         st.caption(f"Positive months: {months.gt(0).sum()} of {len(months)}. Edge months include the observed portion only.")
     with st.expander("Rolling one-year metrics"):
         if len(returns) < 252:
@@ -134,11 +133,13 @@ def show_results(result, alternative, scenario_error, bench, cash_rate, risk_fre
     st.divider()
     st.header("Performance")
     st.caption(f"{first:%d %b %Y} – {last:%d %b %Y} · {len(ledger):,} valuation sessions · {price_source}")
-    top = st.columns(4)
-    top[0].metric("Portfolio return", formatted("Total return", port["Total return"]))
-    top[1].metric(f"{bench} return", formatted("Total return", reference["Total return"]))
-    top[2].metric("Return difference", f"{spread*100:+.2f} pp")
-    top[3].metric("Portfolio max drawdown", formatted("Max drawdown", port["Max drawdown"]))
+    with st.grid(columns=4, min_column_width=182):
+        st.metric("Portfolio return", formatted("Total return", port["Total return"]), border=True)
+        st.metric(f"{bench} return", formatted("Total return", reference["Total return"]), border=True)
+        st.metric("Return difference", f"{spread*100:+.2f} pp", border=True,
+                  help="Portfolio return minus benchmark return, in percentage points.")
+        st.metric("Portfolio max drawdown", formatted("Max drawdown", port["Max drawdown"]), border=True,
+                  help="Biggest decline from an earlier peak during the selected period.")
     show_no_orders(result.no_orders)
     if scenario_error:
         st.error("What-if scenario: " + scenario_error)
@@ -152,7 +153,7 @@ def show_results(result, alternative, scenario_error, bench, cash_rate, risk_fre
         dd = 100 * (summary.at["Max drawdown", "Scenario"] - summary.at["Max drawdown", "Portfolio"])
         st.write(f"Scenario minus original: **{gap:+,.2f}** per 100 in ending value and **{dd:+.2f} pp** in maximum drawdown.")
     st.altair_chart(growth_chart(result, alternative, markers=markers, shade=shade, logarithmic=logarithmic),
-                    width="stretch", theme=None)
+                    width="stretch")
     st.caption(f"Drag or scroll to zoom the time axis. Hover over a trade marker for orders and cash in {result.currency}.")
     run_views = {"Portfolio": result}
     if alternative is not None:
