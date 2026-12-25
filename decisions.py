@@ -97,11 +97,28 @@ def _prior_closes(view):
             if value > 0 and pd.isna(quotes[t].iloc[-1])}
 
 
+def executed_orders(original):
+    history = original.history
+    return set(history.loc[(history["Account sold"] > 0) | (history["Account bought"] > 0), "Log row"])
+
+
+def replay_without_order(original, row, executed=None):
+    """Omit the entire instruction, including legs filled at different exchange closes."""
+    if row in original.pending:
+        raise PortfolioError("The order is still pending or only partially executed.")
+    if row not in (executed if executed is not None else executed_orders(original)):
+        raise PortfolioError("This instruction placed no orders.")
+    other = replay(original.inputs, [trade for trade in original.trades if trade.row != row])
+    pending = sorted(set(other.pending) - set(original.pending))
+    if pending:
+        raise PortfolioError(f"Skipping this trade leaves rows {pending} pending.")
+    return other
+
+
 def portfolio_decisions(original):
     """Drop one original instruction, including all execution legs, and rerun later rules."""
     worst = drawdown(original.ledger.Portfolio, 100)[0].min()
-    history = original.history
-    executed = set(history.loc[(history["Account sold"] > 0) | (history["Account bought"] > 0), "Log row"])
+    executed = executed_orders(original)
     carried = _prior_closes(original)
     rows = []
     for trade in original.trades:
@@ -110,15 +127,7 @@ def portfolio_decisions(original):
         tickers = " → ".join(filter(None, (", ".join(trade.sells), ", ".join(trade.buys))))
         row = {"Row": trade.row, "Date": trade.date.date(), "Trade": f"{trade.action} {tickers}".strip()}
         try:
-            if trade.row in original.pending:
-                raise PortfolioError("The order is still pending or only partially executed.")
-            if trade.row not in executed:
-                raise PortfolioError("This instruction placed no orders.")
-            remaining = [t for t in original.trades if t.row != trade.row]
-            other = replay(original.inputs, remaining)
-            pending = sorted(set(other.pending) - set(original.pending))
-            if pending:
-                raise PortfolioError(f"Skipping this trade leaves rows {pending} pending.")
+            other = replay_without_order(original, trade.row, executed)
         except PortfolioError as exc:
             row.update(Status="Unavailable", Notes=str(exc))
         else:

@@ -95,6 +95,51 @@ def replay(frame, original, skip, start, end, initial, rate, *, name, report="US
     return comparison.inner_text()
 
 
+def check_player(frame, page):
+    player = frame.get_by_role("region", name="Portfolio replay")
+    slider = player.get_by_role("slider", name="Valuation date")
+    holdings = player.get_by_role("list", name="Closing holdings")
+
+    def button(name):
+        return player.get_by_role("button", name=name, exact=True)
+
+    expect(holdings).to_contain_text("679.00")
+    button("What-if").click()
+    expect(holdings).to_contain_text("460.00")
+    button("Original").click()
+    button("Play").click()
+    button("Pause").click()
+    slider.press("Home")
+    expect(holdings).to_contain_text("599.00")
+    expect(player.get_by_text("Deposit 1,000.00 USD", exact=True)).to_be_visible()
+    button("Preview without this trade").click()
+    expect(player.get_by_text("Cannot skip line 3")).to_be_visible(timeout=15_000)
+    expect(player.get_by_text(re.compile("insufficient cash or shares"))).to_be_visible()
+    button("Clear preview").click()
+    expect(button("Clear preview")).to_be_hidden(timeout=15_000)
+    # Select the July 10 purchase via its marker and compare without changing the July 8 scenario.
+    chart = player.get_by_role("img", name="Portfolio history")
+    chart.locator("g.marker").filter(has_text="Buy 5 DEMO.IS").click()
+    expect(holdings).to_contain_text("143.55")
+    button("Previous activity").click()
+    expect(player.get_by_text("Sell 2 DEMO at 110 USD", exact=True)).to_be_visible()
+    button("Next activity").click()
+    button("Preview without this trade").click()
+    expect(player.get_by_text(re.compile("^Ending balance change -1.00 USD"))).to_be_visible(timeout=15_000)
+    expect(holdings).to_contain_text("727.50")
+    expect(frame.get_by_text("+21.00 USD", exact=True)).to_be_visible()
+    if APP_URL.startswith("http://localhost"):
+        page.set_viewport_size({"width": 390, "height": 844})
+        expect(chart).to_have_css("height", "188px")
+        assert chart.bounding_box()["width"] >= 275, "Phone chart is squeezed beside the allocation"
+        assert holdings.bounding_box()["y"] > chart.bounding_box()["y"] + 188
+        page.set_viewport_size({"width": 1440, "height": 1050})
+    button("Clear preview").click()
+    expect(button("What-if")).to_be_visible(timeout=15_000)
+    expect(holdings).to_contain_text("679.00")
+    print("Playback, holdings, markers, invalid trade and independent preview passed.", flush=True)
+
+
 def main():
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(channel="chrome", executable_path=os.getenv("PORTFOLIO_BROWSER_EXECUTABLE"))
@@ -115,6 +160,7 @@ def main():
         expect(frame.get_by_role("button", name="Save offline project")).to_be_visible()
         expect(frame.get_by_role("link", name="Trade ranking")).to_have_attribute("href", "#decision-impact")
         expect(frame.get_by_text("Broker CSV", exact=True)).to_be_visible()
+        check_player(frame, page)
         print("Offline sale explained by 20.00 USD before fees and 1.00 USD saved, with -2.48 pp drawdown change.", flush=True)
         frame.get_by_role("button", name="Jul 04 · Buy 10 DEMO.IS").click()
         expect(frame.get_by_text("-8.50 USD", exact=True)).to_be_visible(timeout=15_000)
@@ -154,6 +200,14 @@ def main():
         print("Workspace round trip preserved the balance, edited scenario and result.", flush=True)
         tech = replay(frame, table(EXAMPLES["Tech growth"]), 2, date(2013,1,1), date(2024,12,31), 100, 4.5, name="tech")
         expect(frame.get_by_text(re.compile("placed no orders"))).to_have_count(0)
+        player = frame.get_by_role("region", name="Portfolio replay")
+        player.get_by_role("button", name="Previous activity").click()
+        player.get_by_role("button", name="Preview without this trade").click()
+        expect(player.get_by_text(re.compile("^Preview without row 4"))).to_be_visible(timeout=30_000)
+        player.get_by_role("button", name="Clear preview").click()
+        expect(player.get_by_role("button", name="Clear preview")).to_be_hidden(timeout=15_000)
+        expect(frame.get_by_text(re.compile("^Scenario minus original:"))).to_have_text(tech)
+        print("Transaction log trade preview and reset passed.", flush=True)
         frame.get_by_role("button", name="Rank trades", exact=True).click()
         expect(frame.get_by_text("Decision analysis CSV", exact=True)).to_be_visible(timeout=30_000)
         frame.get_by_text("Inspect a trade", exact=True).click()

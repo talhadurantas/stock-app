@@ -13,6 +13,7 @@ from analytics import (PERCENT_METRICS, active_returns, benchmark_stats, daily_r
 from charts import BLUE, ORANGE, growth_chart
 from decision_view import rate_text, return_note, show_decisions
 from decisions import balance_changes, portfolio_decisions
+from replay_view import log_player
 from transactions import BUY_AND_HOLD, export_log
 
 
@@ -143,6 +144,8 @@ def show_results(result, alternative, scenario_error, bench, cash_rate, risk_fre
     show_no_orders(result.no_orders)
     if scenario_error:
         st.error("What-if scenario: " + scenario_error)
+    with st.container(border=True):
+        log_player(result, alternative, markers)
     st.subheader("Strategy comparison")
     st.caption("Buy and hold keeps the positions from your first transaction. Any cash left earns the same "
                "interest rate. Performance tracks an opening investment of 100 and adjusts for deposits and withdrawals.")
