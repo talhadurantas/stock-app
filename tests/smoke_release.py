@@ -95,6 +95,43 @@ def replay(frame, original, skip, start, end, initial, rate, *, name, report="US
     return comparison.inner_text()
 
 
+def check_mobile(frame, page):
+    """Exercise the compact layouts and motion preference in the sample account."""
+    player = frame.get_by_role("region", name="Portfolio replay")
+    shortcut = frame.get_by_role("link", name="Replay", exact=True)
+    expect(shortcut).to_have_attribute("href", "#portfolio-replay")
+    page.emulate_media(reduced_motion="reduce")
+    try:
+        for width in (390, 320):
+            page.set_viewport_size({"width": width, "height": 844})
+            chart = player.get_by_role("img", name="Portfolio history")
+            expect(chart).to_have_css("height", "188px")
+            expect(player).to_have_css("animation-name", "none")
+            expect(player.get_by_role("button", name="Play")).to_have_css("transition-duration", "0s")
+            metrics = frame.locator('[data-testid="stMetric"]')
+            expect(metrics).to_have_count(4)
+            boxes = [metric.bounding_box() for metric in metrics.all()]
+            sound = frame.get_by_role("button", name="Interface sounds").bounding_box()
+            brand = frame.get_by_role("heading", name="Portfolio Visualizer").bounding_box()
+            print(f"Mobile {width}px, cards {boxes}, header {brand}, sound {sound}", flush=True)
+            assert abs(boxes[0]["y"] - boxes[1]["y"]) < 2 and boxes[1]["x"] > boxes[0]["x"]
+            assert abs(boxes[2]["y"] - boxes[3]["y"]) < 2 and boxes[2]["y"] > boxes[0]["y"]
+            assert abs(sound["y"] - brand["y"]) < 30 and sound["x"] + sound["width"] <= width
+            assert chart.bounding_box()["width"] >= width - 115
+            assert player.get_by_role("list", name="Closing holdings").bounding_box()["y"] > chart.bounding_box()["y"] + 188
+            assert player.get_by_role("slider").bounding_box()["width"] >= width - 115
+            for name in ("Previous activity", "Play", "Next activity"):
+                control = player.get_by_role("button", name=name).bounding_box()
+                assert control["width"] >= 44 and control["height"] >= 44, (name, control)
+            assert frame.locator('[data-testid="stMain"]').evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+            shortcut.click()
+            expect(player.get_by_role("heading", name="Portfolio replay")).to_be_in_viewport()
+    finally:
+        page.emulate_media(reduced_motion="no-preference")
+        page.set_viewport_size({"width": 1440, "height": 1050})
+    print("Mobile layout, replay shortcut, touch targets and reduced motion passed.", flush=True)
+
+
 def check_player(frame, page):
     player = frame.get_by_role("region", name="Portfolio replay")
     slider = player.get_by_role("slider", name="Valuation date")
@@ -128,12 +165,6 @@ def check_player(frame, page):
     expect(player.get_by_text(re.compile("^Ending balance change -1.00 USD"))).to_be_visible(timeout=15_000)
     expect(holdings).to_contain_text("727.50")
     expect(frame.get_by_text("+21.00 USD", exact=True)).to_be_visible()
-    if APP_URL.startswith("http://localhost"):
-        page.set_viewport_size({"width": 390, "height": 844})
-        expect(chart).to_have_css("height", "188px")
-        assert chart.bounding_box()["width"] >= 275, "Phone chart is squeezed beside the allocation"
-        assert holdings.bounding_box()["y"] > chart.bounding_box()["y"] + 188
-        page.set_viewport_size({"width": 1440, "height": 1050})
     button("Clear preview").click()
     expect(button("What-if")).to_be_visible(timeout=15_000)
     expect(holdings).to_contain_text("679.00")
@@ -149,6 +180,10 @@ def main():
         expect(frame.get_by_role("button", name="Import broker CSV")).to_be_visible()
         expect(frame.get_by_text("Open a saved project", exact=True)).to_be_visible()
         expect(frame.locator("canvas.marks, svg.marks").first).to_be_visible(timeout=20_000)
+        sounds = frame.get_by_role("button", name="Interface sounds")
+        expect(sounds).to_have_attribute("aria-pressed", "false")
+        sounds.click()
+        expect(sounds).to_have_attribute("aria-pressed", "true")
         frame.get_by_role("button", name="Try the offline statement demo").click()
         expect(frame.get_by_text("Original cash and all share quantities match the closing statement.")).to_be_visible()
         expect(frame.get_by_text("+21.00 USD", exact=True)).to_be_visible()
@@ -160,6 +195,11 @@ def main():
         expect(frame.get_by_role("button", name="Save offline project")).to_be_visible()
         expect(frame.get_by_role("link", name="Trade ranking")).to_have_attribute("href", "#decision-impact")
         expect(frame.get_by_text("Broker CSV", exact=True)).to_be_visible()
+        expect(sounds).to_have_attribute("aria-pressed", "true")
+        sounds.click()
+        expect(sounds).to_have_attribute("aria-pressed", "false")
+        print("Default silence, opt-in across navigation and mute passed.", flush=True)
+        check_mobile(frame, page)
         check_player(frame, page)
         print("Offline sale explained by 20.00 USD before fees and 1.00 USD saved, with -2.48 pp drawdown change.", flush=True)
         frame.get_by_role("button", name="Jul 04 · Buy 10 DEMO.IS").click()
@@ -181,6 +221,15 @@ def main():
         expect(frame.get_by_role("spinbutton", name="Starting cash")).to_have_value("750.00", timeout=15_000)
         expect(frame.get_by_role("button", name="Run analysis", exact=True)).to_be_enabled()
         print("Guided creation populated a mixed-market log with 750 USD.", flush=True)
+        page.set_viewport_size({"width": 390, "height": 844})
+        frame.get_by_text("Add a transaction", exact=True).click()
+        frame.get_by_role("textbox", name="Tickers to buy").fill("AAPL")
+        frame.get_by_role("textbox", name="Buy percentages").fill("20")
+        frame.get_by_role("button", name="Add to log", exact=True).click()
+        expect(frame.get_by_text(re.compile("^Buy added for "))).to_be_visible(timeout=15_000)
+        wait_for_render(frame)
+        page.set_viewport_size({"width": 1440, "height": 1050})
+        print("Phone form appended a validated purchase.", flush=True)
         cash = table([("2024-03-04", "Initial", "", "", ""),
                       ("2024-03-05", "Deposit", "", "", ""),
                       ("2024-03-06", "Fee", "", "", "")])

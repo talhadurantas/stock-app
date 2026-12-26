@@ -7,6 +7,7 @@
     <div><strong id="scenario"></strong><div id="impact"></div></div>
     <button id="reset">Clear preview</button>
   </div>
+  <div id="progress" role="status" hidden></div>
   <div class="panels">
     <div class="chart">
       <div class="readout">
@@ -19,11 +20,11 @@
       <div class="controls">
         <button id="play" class="primary"><span aria-hidden="true"></span><span>Play</span></button>
         <button id="previous" aria-label="Previous activity" title="Previous activity">
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4v12M15 4l-8 6 8 6Z"/></svg>
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4v12M15 4l-8 6 8 6Z"/></svg><span>Prev</span>
         </button>
         <input id="slider" type="range" aria-label="Valuation date" min="0" step="1">
         <button id="next" aria-label="Next activity" title="Next activity">
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16 4v12M5 4l8 6-8 6Z"/></svg>
+          <span>Next</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16 4v12M5 4l8 6-8 6Z"/></svg>
         </button>
       </div>
       <small id="hint"></small>

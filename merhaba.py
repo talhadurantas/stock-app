@@ -4,7 +4,7 @@ from hashlib import sha256
 import pandas as pd
 import streamlit as st
 
-from appearance import navigation, footer
+from appearance import footer, loading, navigation, shortcuts
 from onboarding import welcome, setup_form, set_setup
 from results import show_results
 from statement_view import FILES, open_demo, show_statement, skip_key, statement_key
@@ -68,6 +68,45 @@ def edit_log(frame, key, scenario=False):
     )
 
 
+def transaction_form(edited):
+    """Append through the same validator as spreadsheet edits, without scrolling across columns."""
+    version = st.session_state.editor_version
+    action = st.selectbox("Transaction type", ACTIONS, index=1, key="entry_action")
+    prefix = f"entry_{version}_{action}"
+    row = dict.fromkeys(LOG_COLUMNS, "")
+    row["Action"] = action
+    with st.form(prefix, enter_to_submit=False):
+        day = st.date_input("Transaction date", value=st.session_state.end_date or date.today(),
+                            min_value=date(1900, 1, 1), max_value=date.today(), key=prefix + "_date")
+        if action in ("Sell", "Sell & Buy"):
+            row["Sell"] = st.text_input("Tickers to sell", placeholder="MSFT", key=prefix + "_sell").strip().upper()
+            row[SELL_PERCENT] = st.text_input("Sell percentages", placeholder="Blank sells all",
+                                              key=prefix + "_fractions").strip()
+        if action in ("Initial", "Buy", "Sell & Buy", "Rebalance"):
+            row["Buy"] = st.text_input("Tickers to buy", placeholder="AAPL, NVDA", key=prefix + "_buy").strip().upper()
+            row["Weights"] = st.text_input("Buy percentages", placeholder="Blank splits equally",
+                                            key=prefix + "_weights").strip()
+            st.caption("Use commas between tickers and enter percentages in the same order.")
+        if action in ("Deposit", "Withdrawal", "Fee"):
+            amount = st.number_input("Transaction amount", min_value=0., value=None, key=prefix + "_amount")
+            row["Amount"] = str(amount) if amount is not None else ""
+        if action != "Fee":
+            fee = st.number_input("Transaction fee (optional)", min_value=0., value=None, key=prefix + "_fee")
+            row["Fee"] = str(fee) if fee is not None else ""
+        if st.form_submit_button("Add to log", key="submit_transaction", width="stretch"):
+            if day is None:
+                st.error("Choose the transaction date.")
+                return
+            row["Date"] = day.isoformat()
+            updated = pd.concat([edited, pd.DataFrame([row], dtype="string")], ignore_index=True)
+            try:
+                parse_log(updated)
+            except PortfolioError as exc:
+                st.error(str(exc))
+            else:
+                replace_draft(updated, f"{action} added for {day:%d %b %Y}.")
+
+
 def editor():
     state = st.session_state
     if "editor_seed" not in state:
@@ -88,8 +127,13 @@ def editor():
             "**Deposit**, **Withdrawal** and **Fee** take a positive Amount in account currency. "
             "An optional flat Fee on a trade is reserved before purchases. Withdrawals use available cash."
         )
+    entry = st.container()
     edited = edit_log(state.editor_seed.reindex(columns=LOG_COLUMNS, fill_value=""), f"log_{state.editor_version}")
-    add, clear, tech, value = st.columns(4)
+    with entry:
+        with st.expander("Add a transaction", icon=":material/edit_note:", key="quick_entry"):
+            transaction_form(edited)
+    with st.container(key="log_actions"):
+        add, clear, tech, value = st.columns(4)
     if add.button("Add row", width="stretch"):
         row = table([(date.today().isoformat(), "Buy", "", "", "")])
         replace_draft(pd.concat([edited, row], ignore_index=True), "Added a row.")
@@ -237,8 +281,9 @@ def main():
         jump = st.empty()
         if workspace == "Brokerage statement":
             if show_statement():
-                jump.markdown("[What if?](#skip-trades)　 [Trade ranking](#decision-impact)　 "
-                              "[Activity](#statement-reconciliation)　 [Price check](#price-freshness)")
+                shortcuts(jump, [("What if?", "skip-trades"), ("Replay", "portfolio-replay"),
+                                 ("Trade ranking", "decision-impact"), ("Activity", "statement-reconciliation"),
+                                 ("Price check", "price-freshness")])
             project_controls()
         else:
             transaction_workspace(jump)
@@ -354,7 +399,8 @@ def transaction_workspace(jump):
         st.session_state.pop("analysis", None)
         st.session_state.pop("ranking_log", None)
         try:
-            with report_area, st.spinner("Loading adjusted prices and replaying transactions…"):
+            message = "Reading saved prices…" if price_bytes is not None else "Loading adjusted prices…"
+            with report_area, loading(message + " Replaying transactions…"):
                 snapshot = read_price_history(price_bytes) if price_bytes is not None else None
                 results = analyze_scenarios(trades, scenario_trades, bench, start, valuation_end, rate, initial_cash, currencies,
                                             cached_download=get_prices, clear_cache=get_prices.clear, price_history=snapshot)
@@ -366,9 +412,9 @@ def transaction_workspace(jump):
     if previous is not None:
         previous_signature, results = previous
         if previous_signature == signature:
-            jump.markdown("[Performance](#performance)　 [Account](#account-value-and-investment-gain)　 "
-                          "[Trade ranking](#decision-impact)　 [Exports](#exports)　 "
-                          "[Settings](#portfolio-settings)　 [Edit log](#transaction-log)")
+            shortcuts(jump, [("Performance", "performance"), ("Replay", "portfolio-replay"),
+                             ("Account", "account-value-and-investment-gain"), ("Trade ranking", "decision-impact"),
+                             ("Exports", "exports"), ("Settings", "portfolio-settings"), ("Edit log", "transaction-log")])
             with report_area:
                 show_results(*results, bench, rate, hurdle / 100, markers, shade, compare, logarithmic, edited, source)
                 st.download_button("Save offline project", save_log_snapshot(edited, alternate, settings, state, results[0]),

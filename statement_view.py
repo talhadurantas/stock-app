@@ -8,6 +8,7 @@ import pandas as pd
 import streamlit as st
 
 from analytics import drawdown
+from appearance import loading, replay_anchor
 from broker_view import broker_activity
 from currencies import SUPPORTED
 from decision_view import rate_text, return_note, show_decisions
@@ -115,10 +116,11 @@ def show_statement():
     if synthetic and not sample:
         st.info("This saved project uses fictional activity from the offline example.")
     try:
-        fills = read_fills(activity, account)
-        closes = read_closes(prices, fills, account)
-        end, expected = read_balances(balances)
-        original = replay_statement(fills, closes, opening, end)
+        with loading("Matching activity to closing prices…"):
+            fills = read_fills(activity, account)
+            closes = read_closes(prices, fills, account)
+            end, expected = read_balances(balances)
+            original = replay_statement(fills, closes, opening, end)
     except PortfolioError as exc:
         st.error(str(exc))
         return
@@ -135,7 +137,7 @@ def show_statement():
     key = skip_key(activity, end, sample)
     if sample:
         selected = st.session_state.get(key, [5])
-        with st.grid(columns=3, min_column_width=198):
+        with st.grid(columns=3, min_column_width=198, key="demo_picks"):
             for line in (5, 4, 6):
                 fill = choices[line]
                 text = f"{fill.stamp:%b %d} · {fill.action} {fill.quantity:g} {fill.ticker}"
@@ -153,7 +155,8 @@ def show_statement():
     views = {"Original": original}
     try:
         if skipped:
-            views["What-if"] = replay_statement(fills, closes, opening, end, skipped=skipped)
+            with loading("Replaying the selected scenario…"):
+                views["What-if"] = replay_statement(fills, closes, opening, end, skipped=skipped)
     except PortfolioError as exc:
         st.warning(f"What-if scenario: {exc}")
     comparison = st.container()
@@ -163,7 +166,7 @@ def show_statement():
                                  "Ending value per 100": view.daily["Performance per 100"].iloc[-1],
                                  "Worst drawdown (%)": 100 * drawdown(view.daily["Performance per 100"], 100)[0].min()}
                                 for name, view in views.items()]).set_index("History")
-        with st.grid(columns=4 if "What-if" in views else 2, min_column_width=193):
+        with st.grid(columns=4 if "What-if" in views else 2, min_column_width=193, key="statement_metrics"):
             if "What-if" in views:
                 diff = summary.loc["What-if"] - summary.loc["Original"]
                 st.metric("Estimated change in ending balance" if estimated else "Change in ending balance",
@@ -181,6 +184,7 @@ def show_statement():
                 st.caption(f"The biggest drop from a previous high was {abs(decline):.2f} percentage points {change} "
                            f"in the what-if portfolio ({-summary.iloc[1, 2]:.2f}% versus {-summary.iloc[0, 2]:.2f}%).")
         with st.container(border=True):
+            replay_anchor()
             measure = st.radio("Chart measure", ["Balance", "Performance per 100"], horizontal=True,
                                key="statement_measure", persist_state="session")
             statement_player(views, fills, closes, opening, end, account, measure)

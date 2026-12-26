@@ -35,6 +35,10 @@ export default function render({parentElement, data, setStateValue}) {
   let selected = last, showOther = preview, timer, frame, scrollFrame;
   let x, focus, clip, guide;
   const slider = $("slider");
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+  $("progress").hidden = true;
+  $("replay").removeAttribute("aria-busy");
+  $("reset").disabled = false;
   slider.max = last;
   slider.disabled = $("play").disabled = !last;
   $("switch").hidden = $("compare").hidden = $("difference").hidden = !comparing;
@@ -187,7 +191,7 @@ export default function render({parentElement, data, setStateValue}) {
       const marker = node("g", {class:"marker"});
       const center = {cx:x[i], cy:y(original.values[i])};
       node("circle", {...center, r:5, fill:"var(--surface)", stroke:"var(--blue)", "stroke-width":2.3}, marker);
-      node("circle", {...center, r:11, fill:"transparent"}, marker);
+      node("circle", {...center, r:15, fill:"transparent"}, marker);
       node("title", {}, marker).textContent = fullDate.format(dates[i]) + " · " +
         activity.get(days[i]).map(e => e.title).join(" · ");
       marker.onclick = event => { event.stopPropagation(); jump(i); };
@@ -248,9 +252,21 @@ export default function render({parentElement, data, setStateValue}) {
     $("play").classList.remove("running");
     $("play").lastElementChild.textContent = "Play";
   }
-  function jump(i) { pause(); select(i); }
+  function jump(i) {
+    pause();
+    select(i);
+    if (!reduced.matches && activity.has(days[i])) {
+      $("events").animate([{opacity: .6}, {opacity: 1}], 150);
+    }
+  }
   function request(row) {
     pause();
+    if (!$("progress").hidden) return;
+    $("progress").textContent = row ? "Replaying without this trade…" : "Restoring your comparison…";
+    $("progress").hidden = false;
+    $("replay").setAttribute("aria-busy", "true");
+    $("reset").disabled = true;
+    $("events").querySelectorAll("button").forEach(button => { button.disabled = true; });
     $("replay").dataset.requested = String(row);
     setStateValue("omit", row);
   }
@@ -275,8 +291,18 @@ export default function render({parentElement, data, setStateValue}) {
   slider.oninput = () => jump(Number(slider.value));
   $("previous").onclick = () => jump(stops.findLast(i => i < selected));
   $("next").onclick = () => jump(stops.find(i => i > selected));
-  $("original").onclick = () => { showOther = false; allocation(); };
-  $("other").onclick = () => { showOther = true; allocation(); };
+  function switchAllocation(useOther) {
+    if (showOther === useOther) return;
+    showOther = useOther;
+    allocation();
+    if (!reduced.matches) {
+      $("ring").animate([{opacity: .65, transform: "scale(.97)"}, {opacity: 1, transform: "scale(1)"}],
+                       {duration: 200, easing: "ease-out"});
+      $("legend").animate([{opacity: .55}, {opacity: 1}], 180);
+    }
+  }
+  $("original").onclick = () => switchAllocation(false);
+  $("other").onclick = () => switchAllocation(true);
   $("reset").onclick = () => request(0);
   select(last);
   // Keep a result in view after a user request, without scrolling on initial load or unrelated reruns.

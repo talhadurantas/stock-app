@@ -17,6 +17,13 @@ Open the statement demo or run a transaction log. The replay starts at the last 
 - **Preview without this trade** compares the original with just that trade removed, including any other legs of the same instruction. Later rules or booked fills are replayed using the existing prices. An invalid replay explains the conflict. **Clear preview** returns to your configured comparison.
 - A preview affects only the replay panel. To save or export a change, use the skipped-trades selector or edit the scenario log. Earlier closing prices are flagged when used.
 
+## Phone controls and feedback
+
+- Use **Replay** in the section links to jump straight to the chart. On a phone, the summary fits into two columns and the date slider spans the full chart width.
+- In **Transaction log**, open **Add a transaction** and choose the type first. The form shows the relevant fields. **Add to log** checks the row together with the existing table. You can still edit the table directly. The what-if draft stays independent.
+- **Sound off** in the header enables quiet clicks on deliberate actions. Use the same control to mute them. Only the on/off preference is stored in this browser tab when session storage is available. Playback and scrubbing stay silent.
+- Loading indicators track calculations and disappear on completion or error. Turn on reduced motion in your device settings to remove decorative transitions. Playback still starts only when you press **Play**.
+
 ## Appearance
 
 Choose System, Light or Dark from the top-right **⋮** menu. The original path is solid blue and the what-if path is dashed purple. For a statement, switch between the account balance and a starting value of 100 adjusted for deposits and withdrawals. The comparison uses the same recorded activity and fees in both chart views.
