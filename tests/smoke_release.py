@@ -291,8 +291,14 @@ def main():
         expect(report).to_contain_text("SPY")
         frame.get_by_role("button", name="Rank trades", exact=True).click()
         expect(frame.get_by_text("Decision analysis CSV", exact=True)).to_be_visible(timeout=30_000)
-        frame.get_by_text("Inspect a trade", exact=True).click()
-        expect(frame.get_by_text(re.compile("^Skipping this trade would change"))).to_be_visible()
+        # The ranking appears before Streamlit finishes replacing the previous results.
+        wait_for_render(frame)
+        inspector = frame.get_by_text("Inspect a trade", exact=True)
+        expect(inspector).to_be_visible()
+        trade_detail = frame.get_by_text(re.compile("^Skipping this trade would change"))
+        if not trade_detail.is_visible():
+            inspector.click()
+        expect(trade_detail).to_be_visible()
         print("Tech growth, skip the 2017 switch, through 2024-12-31:", tech, flush=True)
         mixed = table([("2024-03-04", "Initial", "", "AAPL,THYAO.IS", "40,40"),
                        ("2024-03-06", "Fee", "", "", "")])
