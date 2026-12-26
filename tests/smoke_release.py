@@ -129,7 +129,8 @@ def check_mobile(frame, page):
             expect(player.get_by_role("button", name="Play")).to_have_css("transition-duration", "0s")
             metrics = frame.locator('[data-testid="stMetric"]')
             expect(metrics).to_have_count(4)
-            boxes = [metric.bounding_box() for metric in metrics.all()]
+            # Read every card in the same frame, even during a Streamlit layout transition.
+            boxes = metrics.evaluate_all("cards => cards.map(card => card.getBoundingClientRect().toJSON())")
             sound = frame.get_by_role("button", name="Interface sounds").bounding_box()
             brand = frame.get_by_role("heading", name="Portfolio Visualizer").bounding_box()
             print(f"Mobile {width}px, cards {boxes}, header {brand}, sound {sound}", flush=True)
@@ -222,8 +223,8 @@ def main():
         sounds.click()
         expect(sounds).to_have_attribute("aria-pressed", "false")
         print("Default silence, opt-in across navigation and mute passed.", flush=True)
-        original_insights = check_insights(frame)
         check_mobile(frame, page)
+        original_insights = check_insights(frame)
         check_player(frame, page)
         print("Offline sale explained by 20.00 USD before fees and 1.00 USD saved, with -2.48 pp drawdown change.", flush=True)
         frame.get_by_role("button", name="Jul 04 · Buy 10 DEMO.IS").click()
