@@ -1,4 +1,4 @@
-# Register the bundled sound control and replay assets on a clean Streamlit startup.
+# Load portfolio insights and the shared trade comparison cache on a clean startup.
 altair==6.3.0
 exchange-calendars==4.13.3
 matplotlib==3.10.8

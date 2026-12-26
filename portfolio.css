@@ -251,3 +251,45 @@
     .st-key-workspace [role="radiogroup"] label { padding-inline: .28rem; }
     .pv-comparison { gap: .8rem; }
 }
+
+/* Original results and a separate single-trade comparison. */
+#portfolio-insights {
+    scroll-margin-top: 4.75rem;
+    padding: clamp(1rem, 2vw, 1.5rem);
+    border-radius: 1rem;
+    border: 1px solid color-mix(in srgb, #5884ed 31%, transparent);
+    background: linear-gradient(120deg, #437fef12, #a787ea08);
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+    container-type: inline-size;
+}
+.pv-insight-header {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: .3rem .7rem;
+}
+#portfolio-insights :is(h3, h4, p) { margin: 0; padding: 0; }
+#portfolio-insights h3 { font-size: 1.25rem; font-weight: 670; }
+.pv-insight-header span { font-size: .84rem; opacity: .82; }
+.pv-insight-pair { display: grid; grid-template-columns: 1.15fr 1fr; gap: 1.5rem; margin-block: 1.1rem; }
+.pv-insight-pair .pv-insight + .pv-insight {
+    border-left: 1px solid color-mix(in srgb, currentColor 15%, transparent);
+    padding-left: 1.5rem;
+}
+#portfolio-insights h4 { font-size: .9rem; font-weight: 570; opacity: .87; letter-spacing: normal; }
+.pv-insight strong { display: block; font-size: 1.48rem; letter-spacing: -.035em; font-weight: 650; margin-block: .1rem .32rem; }
+#portfolio-insights p, .pv-evidence { font-size: .95rem; line-height: 1.5; }
+.pv-insight-trade { border-left: 3px solid #9e71dc; background: #9873e414; border-radius: 0 .7rem .7rem 0; padding: .85rem 1rem; }
+.pv-insight-trade strong { font-size: 1.02rem; letter-spacing: -.015em; }
+#portfolio-insights .pv-insight-warning { border-left: 3px solid #d58b2e; padding-left: .75rem; margin-top: 1rem; font-weight: 550; }
+.pv-evidence { overflow-wrap: anywhere; }
+.pv-evidence strong { display: block; }
+@container (max-width: 570px) {
+    .pv-insight-pair { grid-template-columns: 1fr; gap: .85rem; margin-block: .9rem; }
+    .pv-insight-pair .pv-insight + .pv-insight { border: none; padding-left: 0; }
+    .pv-insight strong { font-size: 1.15rem; }
+    .pv-insight-trade { padding: .75rem; }
+    .pv-insight-trade strong { font-size: .96rem; }
+}

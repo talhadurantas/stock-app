@@ -12,10 +12,12 @@ from analytics import (PERCENT_METRICS, active_returns, benchmark_stats, daily_r
                        holding_breakdown, monthly_returns, rolling_metrics, stats)
 from appearance import replay_anchor
 from charts import BLUE, ORANGE, growth_chart
-from decision_view import rate_text, return_note, show_decisions
-from decisions import balance_changes, portfolio_decisions
+from decision_view import auto_compare, prepare_decisions, rate_text, return_note, show_decisions
+from decisions import balance_changes, portfolio_decisions, prior_closes
+from insight_view import show_insights
+from insights import build_report
 from replay_view import log_player
-from transactions import BUY_AND_HOLD, export_log
+from transactions import BUY_AND_HOLD, CASH_ACTIONS, export_log
 
 
 PERFORMANCE_NAMES = {"Portfolio": "Portfolio Value", "Benchmark": "Benchmark Value", "Cash": "Cash Value"}
@@ -145,6 +147,15 @@ def show_results(result, alternative, scenario_error, bench, cash_rate, risk_fre
     show_no_orders(result.no_orders)
     if scenario_error:
         st.error("What-if scenario: " + scenario_error)
+    trades = sum(t.action not in CASH_ACTIONS and t.date <= result.returns.end for t in result.trades)
+    automatic = auto_compare(trades, len(result.inputs.sessions.days), len(result.positions.columns), len(result.trades))
+    decisions = prepare_decisions("log", lambda: portfolio_decisions(result), automatic=automatic)
+    benchmark_fresh = ledger.index[0] in result.benchmark_closes and ledger.index[-1] in result.benchmark_closes
+    insights = build_report(result.returns, ledger.Portfolio, result.currency, decisions.table,
+                            funded=result.account.Balance.gt(0).any() or ledger.Portfolio.ne(100).any(),
+                            benchmark=(bench, reference["Total return"] * 100, benchmark_fresh),
+                            stale=bool(prior_closes(result)), carried=bool(result.carried), pending=result.pending)
+    show_insights(insights)
     with st.container(border=True):
         replay_anchor()
         log_player(result, alternative, markers)
@@ -180,7 +191,7 @@ def show_results(result, alternative, scenario_error, bench, cash_rate, risk_fre
         st.dataframe(balance_detail.round(2), hide_index=True)
         st.caption("The first three amounts add up to the change in balance. Fees use the exchange rate on the "
                    "payment date. Investment change includes later trades, interest and currency movements.")
-    show_decisions(result.currency, "log", lambda: portfolio_decisions(result))
+    show_decisions(result.currency, "log", decisions)
     with st.expander("Return by holding and worst drawdown", expanded=True):
         for label, view in run_views.items():
             detail = holding_breakdown(view).sort_values("Total return (pp)", ascending=False)
@@ -263,7 +274,7 @@ def show_results(result, alternative, scenario_error, bench, cash_rate, risk_fre
             f"Cash rate: {cash_rate:.2f}% per year, compounded on account-market sessions.",
             f"Annual risk-free rate in {result.currency}: {risk_free_rate:.2%}.",
             f"Account amounts in {result.currency}. Performance per 100 is adjusted for external cash flows.",
-            pd.DataFrame(account_rows).to_string(index=False),
+            "", insights.as_text(), "", pd.DataFrame(account_rows).to_string(index=False),
             return_note(result.returns),
             *(["Scenario minus original", balance_detail.to_string(index=False)] if alternative is not None else []),
             *(label + " holding contributions (pp)\n" + holding_breakdown(view).to_string() for label, view in run_views.items()),
