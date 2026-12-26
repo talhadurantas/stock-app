@@ -95,6 +95,25 @@ def replay(frame, original, skip, start, end, initial, rate, *, name, report="US
     return comparison.inner_text()
 
 
+def check_insights(frame):
+    card = frame.get_by_role("region", name="Portfolio insights")
+    expect(card.get_by_role("heading", name="Portfolio insights")).to_be_visible()
+    expect(card).to_contain_text("67.50 USD gain")
+    expect(card).to_contain_text("6.75%")
+    expect(card).to_contain_text("recovered by 11 Jul 2024")
+    expect(card).to_contain_text("Line 5 · 8 Jul 2024 · Sell 2 DEMO")
+    expect(card).to_contain_text("21.00 USD more")
+    expect(card).to_contain_text("4.75% instead of 2.27%")
+    toggle = frame.get_by_text("How these insights were calculated", exact=True)
+    toggle.click()
+    expect(frame.get_by_text(re.compile("3 of 4 trades qualified"))).to_be_visible()
+    expect(frame.get_by_text(re.compile("Change before direct fees 20.00 USD, fees saved 1.00 USD"))).to_be_visible()
+    expect(frame.get_by_role("button", name="Download insights")).to_be_visible()
+    toggle.click()
+    print("Original gain, recovery, largest trade, drawdown comparison and supporting values passed.", flush=True)
+    return card.inner_text()
+
+
 def check_mobile(frame, page):
     """Exercise the compact layouts and motion preference in the sample account."""
     player = frame.get_by_role("region", name="Portfolio replay")
@@ -110,7 +129,8 @@ def check_mobile(frame, page):
             expect(player.get_by_role("button", name="Play")).to_have_css("transition-duration", "0s")
             metrics = frame.locator('[data-testid="stMetric"]')
             expect(metrics).to_have_count(4)
-            boxes = [metric.bounding_box() for metric in metrics.all()]
+            # Read every card in the same frame, even during a Streamlit layout transition.
+            boxes = metrics.evaluate_all("cards => cards.map(card => card.getBoundingClientRect().toJSON())")
             sound = frame.get_by_role("button", name="Interface sounds").bounding_box()
             brand = frame.get_by_role("heading", name="Portfolio Visualizer").bounding_box()
             print(f"Mobile {width}px, cards {boxes}, header {brand}, sound {sound}", flush=True)
@@ -124,6 +144,10 @@ def check_mobile(frame, page):
                 control = player.get_by_role("button", name=name).bounding_box()
                 assert control["width"] >= 44 and control["height"] >= 44, (name, control)
             assert frame.locator('[data-testid="stMain"]').evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+            frame.get_by_role("link", name="Insights", exact=True).click()
+            insights = frame.get_by_role("region", name="Portfolio insights")
+            expect(insights.get_by_role("heading", name="Portfolio insights")).to_be_in_viewport()
+            assert insights.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
             shortcut.click()
             expect(player.get_by_role("heading", name="Portfolio replay")).to_be_in_viewport()
     finally:
@@ -200,10 +224,13 @@ def main():
         expect(sounds).to_have_attribute("aria-pressed", "false")
         print("Default silence, opt-in across navigation and mute passed.", flush=True)
         check_mobile(frame, page)
+        original_insights = check_insights(frame)
         check_player(frame, page)
         print("Offline sale explained by 20.00 USD before fees and 1.00 USD saved, with -2.48 pp drawdown change.", flush=True)
         frame.get_by_role("button", name="Jul 04 · Buy 10 DEMO.IS").click()
         expect(frame.get_by_text("-8.50 USD", exact=True)).to_be_visible(timeout=15_000)
+        wait_for_render(frame)
+        expect(frame.get_by_role("region", name="Portfolio insights")).to_have_text(original_insights, use_inner_text=True)
         frame.get_by_role("button", name="Jul 08 · Sell 2 DEMO").click()
         expect(frame.get_by_text("+21.00 USD", exact=True)).to_be_visible(timeout=15_000)
         wait_for_render(frame)
@@ -237,6 +264,9 @@ def main():
         cash.loc[2, "Amount"] = "10"
         result = replay(frame, cash, 3, date(2024,3,4), date(2024,3,6), 1000, 0, name="cash")
         assert "+0.91" in result, result
+        report = frame.get_by_role("region", name="Portfolio insights")
+        expect(report).to_contain_text("10.00 USD loss")
+        expect(report).to_contain_text("No trades to compare")
         print("Flat-market cash/fee comparison:", result, flush=True)
         frame.get_by_text("Brokerage statement", exact=True).click()
         expect(frame.get_by_role("heading", name="Price freshness")).to_be_visible(timeout=15_000)
@@ -257,16 +287,26 @@ def main():
         expect(player.get_by_role("button", name="Clear preview")).to_be_hidden(timeout=15_000)
         expect(frame.get_by_text(re.compile("^Scenario minus original:"))).to_have_text(tech)
         print("Transaction log trade preview and reset passed.", flush=True)
+        expect(report).to_contain_text("Largest trade effect")
+        expect(report).to_contain_text("SPY")
         frame.get_by_role("button", name="Rank trades", exact=True).click()
         expect(frame.get_by_text("Decision analysis CSV", exact=True)).to_be_visible(timeout=30_000)
-        frame.get_by_text("Inspect a trade", exact=True).click()
-        expect(frame.get_by_text(re.compile("^Skipping this trade would change"))).to_be_visible()
+        # The ranking appears before Streamlit finishes replacing the previous results.
+        wait_for_render(frame)
+        inspector = frame.get_by_text("Inspect a trade", exact=True)
+        expect(inspector).to_be_visible()
+        trade_detail = frame.get_by_text(re.compile("^Skipping this trade would change"))
+        if not trade_detail.is_visible():
+            inspector.click()
+        expect(trade_detail).to_be_visible()
         print("Tech growth, skip the 2017 switch, through 2024-12-31:", tech, flush=True)
         mixed = table([("2024-03-04", "Initial", "", "AAPL,THYAO.IS", "40,40"),
                        ("2024-03-06", "Fee", "", "", "")])
         mixed.loc[1, "Amount"] = "10"
         lira = replay(frame, mixed, 2, date(2024,3,4), date(2024,3,6), 1000, 0, name="istanbul", report="TRY")
         expect(frame.get_by_text(re.compile("^Amounts in TRY"))).to_be_visible()
+        expect(report).to_contain_text("TRY")
+        print("Cash-only, benchmark and reporting-currency insights passed.", flush=True)
         expect(frame.get_by_text("Decision analysis CSV", exact=True)).to_have_count(0)
         assert lira.startswith("Scenario minus original: +"), lira
         # Only the local fixture server has immutable prices. Yahoo can revise history.

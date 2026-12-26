@@ -281,7 +281,7 @@ def main():
         jump = st.empty()
         if workspace == "Brokerage statement":
             if show_statement():
-                shortcuts(jump, [("What if?", "skip-trades"), ("Replay", "portfolio-replay"),
+                shortcuts(jump, [("Insights", "portfolio-insights"), ("What if?", "skip-trades"), ("Replay", "portfolio-replay"),
                                  ("Trade ranking", "decision-impact"), ("Activity", "statement-reconciliation"),
                                  ("Price check", "price-freshness")])
             project_controls()
@@ -412,7 +412,8 @@ def transaction_workspace(jump):
     if previous is not None:
         previous_signature, results = previous
         if previous_signature == signature:
-            shortcuts(jump, [("Performance", "performance"), ("Replay", "portfolio-replay"),
+            shortcuts(jump, [("Performance", "performance"), ("Insights", "portfolio-insights"),
+                             ("Replay", "portfolio-replay"),
                              ("Account", "account-value-and-investment-gain"), ("Trade ranking", "decision-impact"),
                              ("Exports", "exports"), ("Settings", "portfolio-settings"), ("Edit log", "transaction-log")])
             with report_area:

@@ -11,8 +11,10 @@ from analytics import drawdown
 from appearance import loading, replay_anchor
 from broker_view import broker_activity
 from currencies import SUPPORTED
-from decision_view import rate_text, return_note, show_decisions
+from decision_view import auto_compare, prepare_decisions, rate_text, return_note, show_decisions
 from decisions import statement_breakdown, statement_decisions
+from insight_view import show_insights
+from insights import build_report, price_context
 from offline import PRIVACY, save_statement_snapshot
 from replay_view import statement_player
 from statements import read_balances, read_closes, read_fills, reconcile, replay_statement
@@ -129,6 +131,18 @@ def show_statement():
     if not matched["Match"].all():
         notices.warning("The original replay differs from the closing statement. Check the activity table below.")
     choices = {f.line: f for f in fills if f.day <= end and f.action in ("Buy", "Sell")}
+    snapshot = (account, opening, end, sha256(activity).digest(), sha256(prices).digest(), sample)
+    automatic = auto_compare(len(choices), len(original.daily), len(closes.columns), len(fills))
+    decisions = prepare_decisions("fills", lambda: statement_decisions(fills, closes, opening, original),
+                                  snapshot=snapshot, automatic=automatic, demo=sample)
+    curve = original.daily["Performance per 100"]
+    insights = build_report(original.returns, curve, account, decisions.table,
+                            funded=original.daily.Balance.gt(0).any() or curve.ne(100).any(),
+                            reconciled=matched["Match"].all(), stale=bool(original.daily["Carried closes"].iloc[-1]),
+                            carried=original.daily["Carried closes"].astype(bool).any(),
+                            price_note=lambda line: price_context(line, fills, closes, end, account))
+    show_insights(insights, statement=True)
+
     def label(line):
         fill = choices[line]
         return f"Line {line} · {fill.stamp:%Y-%m-%d %H:%M} UTC · {fill.action} {fill.quantity:g} {fill.ticker} at {fill.price:g} {fill.currency}"
@@ -224,7 +238,5 @@ def show_statement():
         ledger.loc[end, f"{name} XIRR since funding (%)"] = 100 * view.returns.xirr
     st.download_button("Download statement replay", ledger.to_csv(index_label="Date"), "statement_replay.csv",
                        "text/csv", key="statement_ledger", on_click="ignore")
-    snapshot = (account, opening, end, sha256(activity).digest(), sha256(prices).digest(), sample)
-    show_decisions(account, "fills", lambda: statement_decisions(fills, closes, opening, original),
-                   snapshot=snapshot, demo=sample)
+    show_decisions(account, "fills", decisions)
     return True

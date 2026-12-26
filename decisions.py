@@ -91,7 +91,7 @@ def statement_decisions(fills, closes, opening_cash, original):
     return _ranked(rows)
 
 
-def _prior_closes(view):
+def prior_closes(view):
     quotes = view.inputs.quotes
     return {t: quotes[t].last_valid_index() for t, value in view.positions.iloc[-1].items()
             if value > 0 and pd.isna(quotes[t].iloc[-1])}
@@ -115,15 +115,20 @@ def replay_without_order(original, row, executed=None):
     return other
 
 
+def decision_orders(original):
+    """A cash-only opening row funds the account without placing a trade."""
+    return [t for t in original.trades
+            if t.date <= original.returns.end and t.action not in CASH_ACTIONS
+            and (t.action != "Initial" or t.buys)]
+
+
 def portfolio_decisions(original):
     """Drop one original instruction, including all execution legs, and rerun later rules."""
     worst = drawdown(original.ledger.Portfolio, 100)[0].min()
     executed = executed_orders(original)
-    carried = _prior_closes(original)
+    carried = prior_closes(original)
     rows = []
-    for trade in original.trades:
-        if trade.action in CASH_ACTIONS or trade.date > original.returns.end:
-            continue
+    for trade in decision_orders(original):
         tickers = " → ".join(filter(None, (", ".join(trade.sells), ", ".join(trade.buys))))
         row = {"Row": trade.row, "Date": trade.date.date(), "Trade": f"{trade.action} {tickers}".strip()}
         try:
@@ -134,6 +139,6 @@ def portfolio_decisions(original):
             idle = sorted(set(other.no_orders["Log row"]) - set(original.no_orders["Log row"]))
             note = f"Rows {idle} now place no orders." if idle else ""
             row.update(_result(original.returns, other.returns, worst, other.ledger.Portfolio,
-                               carried | _prior_closes(other), note))
+                               carried | prior_closes(other), note))
         rows.append(row)
     return _ranked(rows)

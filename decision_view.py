@@ -1,7 +1,9 @@
 """Shared explanations for cash returns and single-trade comparisons."""
 
+from dataclasses import dataclass
 from math import isfinite
 
+import pandas as pd
 import streamlit as st
 
 from appearance import loading
@@ -22,7 +24,37 @@ def return_note(account):
     return text
 
 
-def show_decisions(currency, key, calculate, *, snapshot=None, demo=False):
+@dataclass
+class DecisionAnalysis:
+    snapshot: tuple | None
+    expanded: bool
+    table: pd.DataFrame | None = None
+
+
+def auto_compare(trades, dates, symbols, entries):
+    """Bound full replays by both count and work. Never rank a sample as if it were complete."""
+    steps = trades * (dates + entries)
+    return trades <= 40 and steps <= 30_000 and steps * max(1, symbols) <= 250_000
+
+
+def prepare_decisions(key, calculate, *, automatic, snapshot=None, demo=False):
+    """Share one session-local set of comparisons between the report and the full ranking."""
+    cache = "ranking_" + key
+    analysis = st.session_state.get(cache)
+    if not isinstance(analysis, DecisionAnalysis) or analysis.snapshot != snapshot:
+        analysis = DecisionAnalysis(snapshot, demo)
+        st.session_state[cache] = analysis
+    if analysis.table is None and (analysis.expanded or automatic):
+        with loading("Comparing each trade with the original history…"):
+            analysis.table = calculate()
+    return analysis
+
+
+def expand_ranking(key):
+    st.session_state["ranking_" + key].expanded = True
+
+
+def show_decisions(currency, key, analysis):
     st.subheader("Decision impact")
     st.caption("Each replay skips one original trade and its fee. Positive impact means the trade helped. "
                "Opportunity cost is the extra money you would have kept by skipping it. "
@@ -33,17 +65,10 @@ def show_decisions(currency, key, calculate, *, snapshot=None, demo=False):
     else:
         st.caption("Later fills and booked cash income stay fixed. The ranking is independent of your selected skips.")
 
-    cache = "ranking_" + key
-    previous, table = st.session_state.get(cache, (None, None))
-    if previous != snapshot:
-        st.session_state.pop(cache, None)
-        table = None
-    if table is None:
-        if not demo and not st.button("Rank trades", key="rank_" + key):
-            return
-        with loading("Comparing each trade with the original history…"):
-            table = calculate()
-        st.session_state[cache] = snapshot, table
+    if not analysis.expanded:
+        st.button("Rank trades", key="rank_" + key, on_click=expand_ranking, args=(key,))
+        return
+    table = analysis.table
     if table.empty:
         st.caption("There are no trades to compare through this date.")
         return

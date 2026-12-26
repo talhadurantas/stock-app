@@ -9,6 +9,17 @@ Replay a transaction log, change individual decisions in a separate scenario, an
 - **Import broker CSV** opens the broker converter. Supply closing prices and balances to check the replay. Remove personal fields first.
 - **Open a saved project** restores a JSON file. You can also select **Transaction log** for the editable example and CSV import, or **Brokerage statement** to work with recorded trades.
 
+## Portfolio insights
+
+Open the statement demo, supply your closing statement or run a transaction log. **Insights** summarizes the original account using the same prices and calculations as the replay. No AI service or additional price request is involved.
+
+- **Gain or loss since funding** separates net contributions from investment results. Fees are already reflected in the balance. The cash-flow-adjusted return and the biggest drop cover the chart window, even if the account was funded earlier.
+- **Biggest drop** shows the peak, low and first recovery date when available. It measures performance per 100 so withdrawing money does not count as an investment loss.
+- **Largest trade effect** compares the ending balance with and without one original trade. It selects the largest absolute change in either direction, then compares the depth of the two worst declines. This is a historical comparison. Changing the selected scenario leaves this report unchanged.
+- **How these insights were calculated** shows the underlying numbers, coverage and assumptions. Use **Download insights** for a statement or **Summary report** in the transaction log to save the text.
+
+Estimated and impossible replays are excluded from trade highlights. An earlier closing price at the end of the original history or a reconciliation mismatch pauses the highlight. The report compares trades automatically for smaller histories. For larger ones, select **Rank trades** under **Decision impact** to run the full comparison and update the report. The app never names a winner from a sample.
+
 ## Portfolio replay
 
 Open the statement demo or run a transaction log. The replay starts at the last close. Press **Play** to watch it from the beginning. Drag the date slider, use its arrow keys, or select a point on the chart. On long histories, playback samples closes and pauses at activity dates. The slider reaches every valuation.
@@ -99,7 +110,7 @@ Use **Save and reopen comparisons** to download both editable logs, skipped rows
 
 ## Which trades helped?
 
-After running a log or uploading a statement, select **Rank trades** under **Decision impact**. The offline demo runs this step automatically. **Inspect a trade** shows what the ending balance, fees and annualized return would have been without it. **Decision analysis CSV** includes the comparisons, currency, drawdown changes and reasons for exclusions.
+After running a log or uploading a statement, select **Rank trades** under **Decision impact**. This opens the full table and reuses any comparisons already calculated for Insights. The offline demo opens it automatically. **Inspect a trade** shows what the ending balance, fees and annualized return would have been without it. **Decision analysis CSV** includes the comparisons, currency, drawdown changes and reasons for exclusions.
 
 Each replay skips one original trade and its fee. A log row can cover several orders on different exchanges. The replay removes them together and recalculates later instructions with the same prices, trading calendar and starting cash. A statement replay keeps later fills and cash income fixed, including booked dividends. It applies splits to the remaining shares.
 
