@@ -4,6 +4,8 @@ from math import isfinite
 
 import streamlit as st
 
+from appearance import loading
+
 
 def rate_text(rate):
     if not isfinite(rate):
@@ -39,7 +41,7 @@ def show_decisions(currency, key, calculate, *, snapshot=None, demo=False):
     if table is None:
         if not demo and not st.button("Rank trades", key="rank_" + key):
             return
-        with st.spinner("Replaying each trade from the original history…"):
+        with loading("Comparing each trade with the original history…"):
             table = calculate()
         st.session_state[cache] = snapshot, table
     if table.empty:

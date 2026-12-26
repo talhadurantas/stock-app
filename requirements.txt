@@ -1,4 +1,4 @@
-# Load the bundled interactive replay component on a clean Streamlit startup.
+# Register the bundled sound control and replay assets on a clean Streamlit startup.
 altair==6.3.0
 exchange-calendars==4.13.3
 matplotlib==3.10.8

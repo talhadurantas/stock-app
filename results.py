@@ -10,6 +10,7 @@ from matplotlib.ticker import PercentFormatter
 
 from analytics import (PERCENT_METRICS, active_returns, benchmark_stats, daily_returns, drawdown,
                        holding_breakdown, monthly_returns, rolling_metrics, stats)
+from appearance import replay_anchor
 from charts import BLUE, ORANGE, growth_chart
 from decision_view import rate_text, return_note, show_decisions
 from decisions import balance_changes, portfolio_decisions
@@ -134,7 +135,7 @@ def show_results(result, alternative, scenario_error, bench, cash_rate, risk_fre
     st.divider()
     st.header("Performance")
     st.caption(f"{first:%d %b %Y} – {last:%d %b %Y} · {len(ledger):,} valuation sessions · {price_source}")
-    with st.grid(columns=4, min_column_width=182):
+    with st.grid(columns=4, min_column_width=182, key="performance_metrics"):
         st.metric("Portfolio return", formatted("Total return", port["Total return"]), border=True)
         st.metric(f"{bench} return", formatted("Total return", reference["Total return"]), border=True)
         st.metric("Return difference", f"{spread*100:+.2f} pp", border=True,
@@ -145,6 +146,7 @@ def show_results(result, alternative, scenario_error, bench, cash_rate, risk_fre
     if scenario_error:
         st.error("What-if scenario: " + scenario_error)
     with st.container(border=True):
+        replay_anchor()
         log_player(result, alternative, markers)
     st.subheader("Strategy comparison")
     st.caption("Buy and hold keeps the positions from your first transaction. Any cash left earns the same "

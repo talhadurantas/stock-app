@@ -36,8 +36,10 @@ class AppearanceTests(unittest.TestCase):
             for path in ("requirements.txt", ".streamlit/config.toml", "portfolio.css"):
                 (root / path).touch()
             (root / "replay_ui").mkdir()
+            (root / "ui").mkdir()
             for path in ("portfolio.css", ".streamlit/config.toml", "replay_ui/player.css",
-                         "replay_ui/player.js", "replay_ui/player.html"):
+                         "replay_ui/player.js", "replay_ui/player.html",
+                         "ui/sound.css", "ui/sound.js", "ui/sound.html"):
                 old = build_id(root)
                 (root / path).write_text("changed")
                 self.assertNotEqual(build_id(root), old)
