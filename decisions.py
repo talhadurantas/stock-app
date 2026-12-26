@@ -115,15 +115,20 @@ def replay_without_order(original, row, executed=None):
     return other
 
 
+def decision_orders(original):
+    """A cash-only opening row funds the account without placing a trade."""
+    return [t for t in original.trades
+            if t.date <= original.returns.end and t.action not in CASH_ACTIONS
+            and (t.action != "Initial" or t.buys)]
+
+
 def portfolio_decisions(original):
     """Drop one original instruction, including all execution legs, and rerun later rules."""
     worst = drawdown(original.ledger.Portfolio, 100)[0].min()
     executed = executed_orders(original)
     carried = prior_closes(original)
     rows = []
-    for trade in original.trades:
-        if trade.action in CASH_ACTIONS or trade.date > original.returns.end:
-            continue
+    for trade in decision_orders(original):
         tickers = " → ".join(filter(None, (", ".join(trade.sells), ", ".join(trade.buys))))
         row = {"Row": trade.row, "Date": trade.date.date(), "Trade": f"{trade.action} {tickers}".strip()}
         try:

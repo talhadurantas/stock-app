@@ -120,6 +120,14 @@ class StatementImpactTests(unittest.TestCase):
 
 
 class ModelImpactTests(unittest.TestCase):
+    def test_cash_only_opening_is_not_an_unavailable_trade(self):
+        source = (b"2024-03-04,Initial,,,,,,\n"
+                  b"2024-03-05,Deposit,,,,,100,\n"
+                  b"2024-03-06,Fee,,,,,10,\n")
+        self.assertTrue(portfolio_decisions(model(source)).empty)
+        funded = model(source + b"2024-03-07,Buy,,A,100,,,\n", A=100)
+        self.assertEqual(portfolio_decisions(funded)["Row"].tolist(), [4])
+
     def test_exchange_legs_count_as_one_decision_and_a_partial_switch_is_excluded(self):
         source = (b"2024-03-04,Initial,,US,100,,,\n"
                   b"2024-03-06,Sell & Buy,US,TR.IS,100,,,5\n")

@@ -13,11 +13,11 @@ from analytics import (PERCENT_METRICS, active_returns, benchmark_stats, daily_r
 from appearance import replay_anchor
 from charts import BLUE, ORANGE, growth_chart
 from decision_view import auto_compare, prepare_decisions, rate_text, return_note, show_decisions
-from decisions import balance_changes, portfolio_decisions, prior_closes
+from decisions import balance_changes, decision_orders, portfolio_decisions, prior_closes
 from insight_view import show_insights
 from insights import build_report
 from replay_view import log_player
-from transactions import BUY_AND_HOLD, CASH_ACTIONS, export_log
+from transactions import BUY_AND_HOLD, export_log
 
 
 PERFORMANCE_NAMES = {"Portfolio": "Portfolio Value", "Benchmark": "Benchmark Value", "Cash": "Cash Value"}
@@ -147,7 +147,7 @@ def show_results(result, alternative, scenario_error, bench, cash_rate, risk_fre
     show_no_orders(result.no_orders)
     if scenario_error:
         st.error("What-if scenario: " + scenario_error)
-    trades = sum(t.action not in CASH_ACTIONS and t.date <= result.returns.end for t in result.trades)
+    trades = len(decision_orders(result))
     automatic = auto_compare(trades, len(result.inputs.sessions.days), len(result.positions.columns), len(result.trades))
     decisions = prepare_decisions("log", lambda: portfolio_decisions(result), automatic=automatic)
     benchmark_fresh = ledger.index[0] in result.benchmark_closes and ledger.index[-1] in result.benchmark_closes
