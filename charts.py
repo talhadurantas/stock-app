@@ -14,8 +14,12 @@ BLUE, VIOLET, TEAL, ORANGE = "#477BE7", "#9E61E5", "#179888", "#D17B29"
 def statement_chart(views, measure, account, *, compact=False):
     """Keep original and simulated paths identifiable even without color."""
     series = pd.DataFrame({name: v.daily[measure] for name, v in views.items()})
-    names = list(series)
     title = f"Balance ({account})" if measure == "Balance" else measure
+    return comparison_chart(series, title, compact=compact)
+
+
+def comparison_chart(series, title, *, compact=False):
+    names = list(series)
     legend = None if compact else alt.Legend(title=None, orient="bottom")
     dates = alt.Axis(tickCount=4, format="%b %d", grid=False) if compact else alt.Axis(tickCount=5, grid=False)
     return alt.Chart(series.rename_axis("Date").reset_index()).transform_fold(

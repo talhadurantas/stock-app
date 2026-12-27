@@ -15,6 +15,7 @@ from decision_view import auto_compare, prepare_decisions, rate_text, return_not
 from decisions import statement_breakdown, statement_decisions
 from insight_view import show_insights
 from insights import build_report, price_context
+from lab_view import show_lab
 from offline import PRIVACY, save_statement_snapshot
 from replay_view import statement_player
 from statements import read_balances, read_closes, read_fills, reconcile, replay_statement
@@ -221,6 +222,8 @@ def show_statement():
         summary["XIRR since funding"] = [rate_text(v.returns.xirr) for v in views.values()]
         st.dataframe(summary.round(3), width="stretch")
         st.caption(return_note(original.returns))
+    show_lab(original, account, statement=(fills, closes, opening),
+             snapshot=(*snapshot, sha256(balances).digest()), reconciled=matched["Match"].all())
     st.download_button("Save offline project",
                        save_statement_snapshot(account, opening, activity, prices, balances, skipped, synthetic),
                        "statement_project.json", "application/json", key="offline_statement", on_click="ignore",

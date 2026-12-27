@@ -148,6 +148,9 @@ def check_mobile(frame, page):
             insights = frame.get_by_role("region", name="Portfolio insights")
             expect(insights.get_by_role("heading", name="Portfolio insights")).to_be_in_viewport()
             assert insights.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+            frame.get_by_role("link", name="What-If Lab", exact=True).click()
+            expect(frame.get_by_role("heading", name="Advanced What-If Lab")).to_be_in_viewport()
+            assert frame.get_by_role("button", name="Run experiment").bounding_box()["height"] >= 44
             shortcut.click()
             expect(player.get_by_role("heading", name="Portfolio replay")).to_be_in_viewport()
     finally:
@@ -195,6 +198,38 @@ def check_player(frame, page):
     print("Playback, holdings, markers, invalid trade and independent preview passed.", flush=True)
 
 
+def check_lab(frame, page):
+    run = frame.get_by_role("button", name="Run experiment")
+    result = frame.get_by_role("region", name="Experiment result")
+    history = frame.get_by_role("region", name="Recent experiments")
+    run.click()
+    expect(result).to_contain_text("-12.00 USD", timeout=15_000)
+    expect(result).to_contain_text("2.30% vs 2.27%")
+    frame.get_by_text("Change size", exact=True).click()
+    expect(frame.get_by_role("spinbutton", name="New share count")).to_be_visible()
+    run.click()
+    expect(result).to_contain_text("+10.00 USD", timeout=15_000)
+    expect(history).to_contain_text("1,055.50")
+    expect(history).to_contain_text("1,077.50")
+    expect(frame.get_by_role("button", name="Download experiments")).to_be_visible()
+    page.set_viewport_size({"width": 320, "height": 844})
+    try:
+        for section in (result, history):
+            assert section.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+        frame.get_by_text("Hold instead", exact=True).click()
+        expect(frame.get_by_text(re.compile("^Keep the shares by skipping"))).to_be_visible()
+        run.click()
+        expect(result).to_contain_text("+21.00 USD", timeout=15_000)
+        expect(result).to_contain_text("4.75% vs 2.27%")
+    finally:
+        page.set_viewport_size({"width": 1440, "height": 1050})
+    frame.get_by_role("button", name="Clear experiments").click()
+    expect(history).to_have_count(0)
+    expect(result).to_have_count(0)
+    expect(frame.get_by_text("+21.00 USD", exact=True)).to_be_visible()
+    print("What-If Lab timing, size, hold, mobile results, history and independent reset passed.", flush=True)
+
+
 def main():
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(channel="chrome", executable_path=os.getenv("PORTFOLIO_BROWSER_EXECUTABLE"))
@@ -226,6 +261,7 @@ def main():
         check_mobile(frame, page)
         original_insights = check_insights(frame)
         check_player(frame, page)
+        check_lab(frame, page)
         print("Offline sale explained by 20.00 USD before fees and 1.00 USD saved, with -2.48 pp drawdown change.", flush=True)
         frame.get_by_role("button", name="Jul 04 · Buy 10 DEMO.IS").click()
         expect(frame.get_by_text("-8.50 USD", exact=True)).to_be_visible(timeout=15_000)
@@ -267,6 +303,7 @@ def main():
         report = frame.get_by_role("region", name="Portfolio insights")
         expect(report).to_contain_text("10.00 USD loss")
         expect(report).to_contain_text("No trades to compare")
+        expect(frame.get_by_role("button", name="Run experiment")).to_have_count(0)
         print("Flat-market cash/fee comparison:", result, flush=True)
         frame.get_by_text("Brokerage statement", exact=True).click()
         expect(frame.get_by_role("heading", name="Price freshness")).to_be_visible(timeout=15_000)
@@ -289,6 +326,13 @@ def main():
         print("Transaction log trade preview and reset passed.", flush=True)
         expect(report).to_contain_text("Largest trade effect")
         expect(report).to_contain_text("SPY")
+        frame.get_by_text("Hold instead", exact=True).click()
+        expect(frame.get_by_text(re.compile("^Keep the position by skipping"))).to_be_visible()
+        frame.get_by_role("button", name="Run experiment").click()
+        experiment = frame.get_by_role("region", name="Experiment result")
+        expect(experiment).to_contain_text("Row 2 · Hold instead", timeout=30_000)
+        expect(frame.get_by_text(re.compile("^Scenario minus original:"))).to_have_text(tech)
+        print("Modeled trade experiment preserved the saved scenario.", flush=True)
         frame.get_by_role("button", name="Rank trades", exact=True).click()
         expect(frame.get_by_text("Decision analysis CSV", exact=True)).to_be_visible(timeout=30_000)
         # The ranking appears before Streamlit finishes replacing the previous results.
@@ -306,6 +350,7 @@ def main():
         lira = replay(frame, mixed, 2, date(2024,3,4), date(2024,3,6), 1000, 0, name="istanbul", report="TRY")
         expect(frame.get_by_text(re.compile("^Amounts in TRY"))).to_be_visible()
         expect(report).to_contain_text("TRY")
+        expect(experiment).to_have_count(0)
         print("Cash-only, benchmark and reporting-currency insights passed.", flush=True)
         expect(frame.get_by_text("Decision analysis CSV", exact=True)).to_have_count(0)
         assert lira.startswith("Scenario minus original: +"), lira
