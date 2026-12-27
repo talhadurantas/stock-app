@@ -20,6 +20,20 @@ Open the statement demo, supply your closing statement or run a transaction log.
 
 Estimated and impossible replays are excluded from trade highlights. An earlier closing price at the end of the original history or a reconciliation mismatch pauses the highlight. The report compares trades automatically for smaller histories. For larger ones, select **Rank trades** under **Decision impact** to run the full comparison and update the report. The app never names a winner from a sample.
 
+## Advanced What-If Lab
+
+Open **What-If Lab** from the section links in either workspace. Choose an original trade, change one decision and select **Run experiment**. Each run compares the ending balance, fees and biggest drop against the same original history. The chart tracks actual money. The drop and return use the cash-flow-adjusted curve over the chart window.
+
+- **Try a different date.** A statement uses that ticker's supplied unadjusted close converted at that day's FX, after all recorded activities on the chosen UTC date. Share counts adjust across splits. The log moves the whole instruction and uses the next eligible exchange close for each leg. A delayed opening allocation spends available cash. The funding date stays fixed.
+- **Change size.** Enter a new share count for a booked fill or a percentage for one side and ticker of a modeled order. A sale uses a fraction of the position. Purchases use the original order's budget rules. Other percentages stay fixed. Flat fees stay unchanged in account currency.
+- **Hold instead.** Skip the sale and its fee. A switch or rebalance also skips its linked purchases. Subsequent trades still apply.
+
+Statements keep all other booked cash income and fills fixed. Log experiments recalculate later instructions using the loaded prices. Invalid orders show the conflict. Earlier ending prices are flagged as estimates. Experiments do not change the original, saved scenario, skip selection or Portfolio insights.
+
+The last five distinct experiments stay in the session for this analysis. **Download experiments** saves the summary as CSV. A new analysis or changed statement starts a fresh history. Project files exclude lab runs.
+
+In the fictional example, selling two DEMO shares on July 5 at 104 instead of July 8 at 110 costs 12 USD. Selling just one share on July 8 adds 10 USD. Holding both instead adds 21 USD including the saved fee, with a bigger drop from peak to low.
+
 ## Portfolio replay
 
 Open the statement demo or run a transaction log. The replay starts at the last close. Press **Play** to watch it from the beginning. Drag the date slider, use its arrow keys, or select a point on the chart. On long histories, playback samples closes and pauses at activity dates. The slider reaches every valuation.

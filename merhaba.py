@@ -281,7 +281,8 @@ def main():
         jump = st.empty()
         if workspace == "Brokerage statement":
             if show_statement():
-                shortcuts(jump, [("Insights", "portfolio-insights"), ("What if?", "skip-trades"), ("Replay", "portfolio-replay"),
+                shortcuts(jump, [("Insights", "portfolio-insights"), ("What-If Lab", "what-if-lab"),
+                                 ("Skip trades", "skip-trades"), ("Replay", "portfolio-replay"),
                                  ("Trade ranking", "decision-impact"), ("Activity", "statement-reconciliation"),
                                  ("Price check", "price-freshness")])
             project_controls()
@@ -398,6 +399,7 @@ def transaction_workspace(jump):
     if run or (reopen and error is None and price_bytes is not None):
         st.session_state.pop("analysis", None)
         st.session_state.pop("ranking_log", None)
+        st.session_state.pop("lab_log_source", None)
         try:
             message = "Reading saved prices…" if price_bytes is not None else "Loading adjusted prices…"
             with report_area, loading(message + " Replaying transactions…"):
@@ -413,7 +415,7 @@ def transaction_workspace(jump):
         previous_signature, results = previous
         if previous_signature == signature:
             shortcuts(jump, [("Performance", "performance"), ("Insights", "portfolio-insights"),
-                             ("Replay", "portfolio-replay"),
+                             ("What-If Lab", "what-if-lab"), ("Replay", "portfolio-replay"),
                              ("Account", "account-value-and-investment-gain"), ("Trade ranking", "decision-impact"),
                              ("Exports", "exports"), ("Settings", "portfolio-settings"), ("Edit log", "transaction-log")])
             with report_area:

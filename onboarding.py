@@ -109,7 +109,7 @@ def welcome():
         with intro:
             st.badge("Fictional demo  ·  US & Istanbul", color="blue")
             st.html('<h2 class="pv-question">What if you’d kept<br>those shares?</h2>')
-            st.write("Play through each day or select a trade to see how skipping it changes your holdings, fees and final balance.")
+            st.write("Replay each day, then open the What-If Lab to try an earlier sale, a later purchase or a different trade size.")
             st.button("Try the offline statement demo", type="primary", icon=":material/play_circle:",
                       on_click=open_demo, key="offline_demo")
         with chart:

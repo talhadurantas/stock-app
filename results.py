@@ -16,6 +16,7 @@ from decision_view import auto_compare, prepare_decisions, rate_text, return_not
 from decisions import balance_changes, decision_orders, portfolio_decisions, prior_closes
 from insight_view import show_insights
 from insights import build_report
+from lab_view import show_lab
 from replay_view import log_player
 from transactions import BUY_AND_HOLD, export_log
 
@@ -159,6 +160,7 @@ def show_results(result, alternative, scenario_error, bench, cash_rate, risk_fre
     with st.container(border=True):
         replay_anchor()
         log_player(result, alternative, markers)
+    show_lab(result, result.currency, snapshot=id(result))
     st.subheader("Strategy comparison")
     st.caption("Buy and hold keeps the positions from your first transaction. Any cash left earns the same "
                "interest rate. Performance tracks an opening investment of 100 and adjusts for deposits and withdrawals.")

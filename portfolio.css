@@ -293,3 +293,66 @@
     .pv-insight-trade { padding: .75rem; }
     .pv-insight-trade strong { font-size: .96rem; }
 }
+
+/* Independent experiments share the original theme and chart colors. */
+.st-key-what_if_lab {
+    background: linear-gradient(120deg, #6f63d812, #4278d606);
+    padding: clamp(.85rem, 2vw, 1.45rem);
+    border-color: color-mix(in srgb, #9074dd 36%, transparent);
+}
+#what-if-lab { scroll-margin-top: 5rem; }
+.st-key-what_if_lab [role="radiogroup"] {
+    gap: .35rem;
+    padding-block: .1rem;
+}
+.st-key-what_if_lab [role="radiogroup"] label {
+    padding: .44rem .7rem;
+    margin: 0;
+    border-radius: .65rem;
+    border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+}
+.st-key-what_if_lab [role="radiogroup"] label:has(input:checked) {
+    border-color: #8970dc;
+    background: #9274dc1f;
+}
+.st-key-what_if_lab [role="radiogroup"] label:focus-within { outline: 2px solid #648df4; }
+.st-key-what_if_lab [role="radiogroup"] label p { font-size: .9rem; }
+.pv-lab-result {
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+    margin-top: .5rem;
+    container-type: inline-size;
+}
+.pv-lab-result p { font-size: .92rem; opacity: .86; margin: .25rem 0 .9rem; }
+.pv-lab-numbers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem; }
+.pv-lab-numbers > div { border-radius: .75rem; padding: .85rem 1rem; background: #618eef10; font-size: .92rem; }
+.pv-lab-numbers > div:nth-child(2) { background: #9469e51c; }
+.pv-lab-numbers b { display: block; font-size: 1.3rem; letter-spacing: -.03em; margin: .18rem 0; }
+.pv-lab-numbers span { font-size: .84rem; opacity: .9; }
+@container (max-width: 660px) {
+    .pv-lab-numbers { grid-template-columns: 1fr; gap: .45rem; }
+    .pv-lab-numbers > div { padding: .55rem .75rem; }
+    .pv-lab-numbers b { font-size: 1.12rem; }
+}
+@media (max-width: 640px) {
+    .st-key-what_if_lab [role="radiogroup"] label { min-height: 44px; flex: 1 1 40%; }
+    .st-key-what_if_lab [role="radiogroup"] label p { font-size: .84rem; }
+}
+.pv-lab-history { container-type: inline-size; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.pv-lab-history h4 { font-size: 1rem; padding: 0 0 .4rem; }
+.pv-lab-history > div {
+    display: grid;
+    grid-template-columns: minmax(0, 2.5fr) repeat(3, minmax(0, 1fr));
+    gap: .6rem;
+    font-size: .9rem;
+    align-items: center;
+    padding: .75rem 0;
+    border-top: 1px solid color-mix(in srgb, currentColor 15%, transparent);
+}
+.pv-lab-history b { display: block; font-size: 1rem; font-weight: 550; }
+.pv-lab-history span { font-size: .8rem; }
+@container (max-width: 660px) {
+    .pv-lab-history > div { grid-template-columns: 1.15fr 1fr .8fr; gap: .4rem; }
+    .pv-lab-history strong { grid-column: 1 / -1; }
+    .pv-lab-history b { font-size: .9rem; }
+}
