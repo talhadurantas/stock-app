@@ -7,6 +7,8 @@ from math import isclose
 import numpy as np
 import pandas as pd
 
+from statements import split_adjusted_closes
+
 
 CASH = "Cash"
 MIN_RETURNS = 5
@@ -59,12 +61,7 @@ def risk_history(view, *, closes=None, fills=()):
         curve = view.daily["Performance per 100"]
         account = view.daily
         stocks = pd.Series(view.positions[-1], dtype=float)
-        quotes = closes.reindex(index=curve.index, columns=stocks.index).astype(float)
-        # Statement closes are unadjusted. Express past prices in ending share units.
-        # An effective-date close already uses the new quantity.
-        for fill in fills:
-            if fill.action == "Split" and fill.ticker in quotes and curve.index[0] < fill.day <= curve.index[-1]:
-                quotes.loc[quotes.index < fill.day, fill.ticker] /= fill.quantity
+        quotes = split_adjusted_closes(closes, fills, curve.index, stocks.index)
         cash_rate = 1.
         carried = account["Carried closes"].astype(bool).any()
         pending = False

@@ -169,6 +169,31 @@ def check_risk(frame):
     print("Concentration, shared returns, stress windows, recoveries, what-if switch and risk CSV passed.", flush=True)
 
 
+def check_behavior(frame):
+    report = frame.get_by_role("region", name="Trading behavior")
+    for value in ("DEMO", "100.00", "110.00", "116.00", "+10.00%", "+5.45%", "15 Jul 2024", "One sale"):
+        expect(report).to_contain_text(value)
+    select_radio(frame, "Below cost")
+    for value in ("1 period below average entry", "-2.00%", "11 Jul 2024", "6 days"):
+        expect(report).to_contain_text(value)
+    select_radio(frame, "Trading pace")
+    for value in ("4 fills across 4 trading days", "Buy → Sell, 6 days apart", "3.00 USD"):
+        expect(report).to_contain_text(value)
+    details = frame.get_by_text("Behavior details and CSV", exact=True)
+    details.click()
+    expect(frame.get_by_role("button", name="Behavior CSV", exact=True)).to_be_visible()
+    details.click()
+    toggle = frame.get_by_text("Use what-if trades", exact=True)
+    toggle.click()
+    expect(report).to_contain_text("3 fills across 3 trading days")
+    expect(report).to_contain_text("2.00 USD")
+    select_radio(frame, "Sale timing")
+    expect(report).to_contain_text("No sales in this window")
+    toggle.click()
+    expect(report).to_contain_text("+5.45%")
+    print("Sale timing, periods below cost, trading pace, what-if history and Behavior CSV passed.", flush=True)
+
+
 def check_mobile(frame, page):
     """Exercise the compact layouts and motion preference in the sample account."""
     player = frame.get_by_role("region", name="Portfolio replay")
@@ -223,6 +248,16 @@ def check_mobile(frame, page):
             assert risk.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
             select_radio(frame, "Concentration")
             expect(risk).to_contain_text("22.48%")
+            frame.get_by_role("link", name="Behavior", exact=True).click()
+            expect(frame.get_by_role("heading", name="Investor behavior", exact=True)).to_be_in_viewport()
+            behavior = frame.get_by_role("region", name="Trading behavior")
+            expect(behavior).to_contain_text("+5.45%")
+            assert behavior.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+            select_radio(frame, "Trading pace")
+            expect(behavior).to_contain_text("4 fills")
+            assert behavior.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+            select_radio(frame, "Sale timing")
+            expect(behavior).to_contain_text("+5.45%")
             frame.get_by_role("link", name="What-If Lab", exact=True).click()
             expect(frame.get_by_role("heading", name="Advanced What-If Lab")).to_be_in_viewport()
             assert frame.get_by_role("button", name="Run experiment").bounding_box()["height"] >= 44
@@ -336,6 +371,7 @@ def main():
         check_mobile(frame, page)
         check_attribution(frame)
         check_risk(frame)
+        check_behavior(frame)
         original_insights = check_insights(frame)
         check_player(frame, page)
         check_lab(frame, page)
@@ -385,6 +421,8 @@ def main():
         expect(attribution).to_contain_text("-0.91%")
         risk = frame.get_by_role("region", name="Risk breakdown")
         expect(risk).to_contain_text("entirely in cash")
+        behavior = frame.get_by_role("region", name="Trading behavior")
+        expect(behavior).to_contain_text("No trades or below-cost periods")
         expect(frame.get_by_role("button", name="Run experiment")).to_have_count(0)
         print("Flat-market cash/fee comparison:", result, flush=True)
         frame.get_by_text("Brokerage statement", exact=True).click()
@@ -410,6 +448,11 @@ def main():
         expect(report).to_contain_text("SPY")
         expect(attribution).to_contain_text("USD")
         expect(risk).to_contain_text("Effective holdings")
+        expect(behavior).to_contain_text("Sale versus entry")
+        select_radio(frame, "Trading pace")
+        expect(frame.get_by_role("region", name="Most active months")).to_contain_text("orders")
+        select_radio(frame, "Sale timing")
+        expect(behavior).to_contain_text("Sale versus entry")
         frame.get_by_text("Hold instead", exact=True).click()
         expect(frame.get_by_text(re.compile("^Keep the position by skipping"))).to_be_visible()
         frame.get_by_role("button", name="Run experiment").click()
@@ -450,6 +493,10 @@ def main():
         expect(risk).to_contain_text("Effect (TRY)")
         expect(risk).to_contain_text("THYAO.IS")
         expect(risk).to_contain_text("AAPL")
+        select_radio(frame, "Trading pace")
+        expect(behavior).to_contain_text("1 order across 1 trading day")
+        expect(behavior).to_contain_text("0.00 TRY")
+        print("Cash, long-history and mixed-market behavior in TRY passed.", flush=True)
         print("Risk checks for cash, stock concentration and mixed-market stress in TRY passed.", flush=True)
         print("Cash, US stocks and mixed-market attribution in TRY passed.", flush=True)
         expect(experiment).to_have_count(0)
