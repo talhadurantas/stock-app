@@ -424,9 +424,18 @@ def main():
         inspector = frame.get_by_text("Inspect a trade", exact=True)
         expect(inspector).to_be_visible()
         trade_detail = frame.get_by_text(re.compile("^Skipping this trade would change"))
-        if not trade_detail.is_visible():
-            inspector.click()
-        expect(trade_detail).to_be_visible()
+        # The final ranking render can remount a collapsed expander while it is
+        # opening. Reopen it once if necessary and still require visible details.
+        for attempt in range(2):
+            if not trade_detail.is_visible():
+                inspector.click()
+            try:
+                expect(trade_detail).to_be_visible()
+                break
+            except AssertionError:
+                if attempt:
+                    raise
+                wait_for_render(frame)
         print("Tech growth, skip the 2017 switch, through 2024-12-31:", tech, flush=True)
         mixed = table([("2024-03-04", "Initial", "", "AAPL,THYAO.IS", "40,40"),
                        ("2024-03-06", "Fee", "", "", "")])
