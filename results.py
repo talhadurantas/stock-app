@@ -11,6 +11,8 @@ from matplotlib.ticker import PercentFormatter
 from analytics import (PERCENT_METRICS, active_returns, benchmark_stats, daily_returns, drawdown,
                        holding_breakdown, monthly_returns, rolling_metrics, stats)
 from appearance import replay_anchor
+from attribution import log_attribution
+from attribution_view import reports_for, show_attribution
 from charts import BLUE, ORANGE, growth_chart
 from decision_view import auto_compare, prepare_decisions, rate_text, return_note, show_decisions
 from decisions import balance_changes, decision_orders, portfolio_decisions, prior_closes
@@ -157,6 +159,8 @@ def show_results(result, alternative, scenario_error, bench, cash_rate, risk_fre
                             benchmark=(bench, reference["Total return"] * 100, benchmark_fresh),
                             stale=bool(prior_closes(result)), carried=bool(result.carried), pending=result.pending)
     show_insights(insights)
+    reports = reports_for(log_attribution(result), log_attribution(alternative) if alternative is not None else None)
+    show_attribution(reports, result.currency, "log", passive=ledger[BUY_AND_HOLD].iloc[-1] - 100)
     with st.container(border=True):
         replay_anchor()
         log_player(result, alternative, markers)
@@ -267,6 +271,9 @@ def show_results(result, alternative, scenario_error, bench, cash_rate, risk_fre
         out["Buy and Hold Value"] = ledger[BUY_AND_HOLD]
         out["Buy and Hold Daily Return"] = daily_returns(ledger[BUY_AND_HOLD], 100)
         out = out.join(result.account.add_prefix("Account: ")).join(result.contributions.add_prefix("Return points: "))
+        for name, view in reports.items():
+            if name != "Difference" and view.verified:
+                out = out.join(view.daily_export(result.currency).add_prefix(name + " attribution: "))
         if alternative is not None:
             out["Scenario Value"] = ledger["Scenario"]
             out = out.join(alternative.account.add_prefix("Scenario account: "))
@@ -278,6 +285,9 @@ def show_results(result, alternative, scenario_error, bench, cash_rate, risk_fre
             f"Account amounts in {result.currency}. Performance per 100 is adjusted for external cash flows.",
             "", insights.as_text(), "", pd.DataFrame(account_rows).to_string(index=False),
             return_note(result.returns),
+            *(f"{name} performance attribution in {result.currency} and percentage points\n" +
+              view.grouped("Source").to_string() + "\n" + " ".join(view.notes)
+              for name, view in reports.items() if view.verified),
             *(["Scenario minus original", balance_detail.to_string(index=False)] if alternative is not None else []),
             *(label + " holding contributions (pp)\n" + holding_breakdown(view).to_string() for label, view in run_views.items()),
             *(["Scenario execution history\n" + alternative.executions.to_string(index=False)] if alternative is not None else []),
