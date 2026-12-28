@@ -358,32 +358,32 @@
 }
 
 /* Contribution bars share a zero line. Values and signs are visible without hover. */
-.st-key-attribution_panel {
+:is(.st-key-attribution_panel, .st-key-risk_panel) {
     padding: clamp(.85rem, 2vw, 1.5rem);
     border-color: color-mix(in srgb, #5288e6 32%, transparent);
     background: linear-gradient(125deg, #4689ef0d, #9281f006);
 }
-#performance-attribution { scroll-margin-top: 5rem; }
-.st-key-attribution_panel [role="radiogroup"] {
+#performance-attribution, #risk-intelligence { scroll-margin-top: 5rem; }
+:is(.st-key-attribution_panel, .st-key-risk_panel) [role="radiogroup"] {
     gap: .3rem;
     width: fit-content;
     border-radius: .8rem;
     background: color-mix(in srgb, currentColor 4%, transparent);
     padding: .24rem;
 }
-.st-key-attribution_panel [role="radiogroup"] label {
+:is(.st-key-attribution_panel, .st-key-risk_panel) [role="radiogroup"] label {
     padding: .38rem .82rem;
     border: 1px solid transparent;
     border-radius: .62rem;
     margin: 0;
 }
-.st-key-attribution_panel [role="radiogroup"] label > div > div:first-child:not([data-testid]) { display: none; }
-.st-key-attribution_panel [role="radiogroup"] label:focus-within { outline: 2px solid #5989f2; }
-.st-key-attribution_panel [role="radiogroup"] label:has(input:checked) {
+:is(.st-key-attribution_panel, .st-key-risk_panel) [role="radiogroup"] label > div > div:first-child:not([data-testid]) { display: none; }
+:is(.st-key-attribution_panel, .st-key-risk_panel) [role="radiogroup"] label:focus-within { outline: 2px solid #5989f2; }
+:is(.st-key-attribution_panel, .st-key-risk_panel) [role="radiogroup"] label:has(input:checked) {
     background: #5781f127;
     border-color: #5283ff66;
 }
-.st-key-attribution_panel [role="radiogroup"] label p { font-size: .91rem; font-weight: 550; }
+:is(.st-key-attribution_panel, .st-key-risk_panel) [role="radiogroup"] label p { font-size: .91rem; font-weight: 550; }
 .pv-attribution {
     container-type: inline-size;
     overflow-wrap: anywhere;
@@ -443,7 +443,126 @@
     .pv-effect-totals b { font-size: 1.19rem; }
 }
 @media (max-width: 640px) {
-    .st-key-attribution_panel [role="radiogroup"] { gap: .1rem; }
-    .st-key-attribution_panel [role="radiogroup"] label { min-height: 44px; padding-inline: .42rem; }
-    .st-key-attribution_panel [role="radiogroup"] label p { font-size: .83rem; }
+    :is(.st-key-attribution_panel, .st-key-risk_panel) [role="radiogroup"] { gap: .1rem; }
+    :is(.st-key-attribution_panel, .st-key-risk_panel) [role="radiogroup"] label { min-height: 44px; padding-inline: .42rem; }
+    :is(.st-key-attribution_panel, .st-key-risk_panel) [role="radiogroup"] label p { font-size: .83rem; }
+}
+
+/* Risk views share a compact control strip with attribution. */
+.st-key-risk_panel {
+    background: linear-gradient(115deg, #258e870a, #448def08);
+    border-color: color-mix(in srgb, #328b9e 35%, transparent);
+}
+.st-key-risk_panel [role="radiogroup"] label:has(input:checked) {
+    background: #28ac9525;
+    border-color: #2e92897a;
+}
+@media (max-width: 555px) {
+    .st-key-risk_panel [role="radiogroup"] div:has(> label) { flex: 1 1 46%; }
+    .st-key-risk_panel [role="radiogroup"] label { width: 100%; justify-content: center; }
+}
+.pv-risk {
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+    container-type: inline-size;
+}
+.pv-risk p { line-height: 1.5; font-size: .96rem; margin: .9rem 0; }
+.pv-risk p:first-child { margin-top: 0; }
+.pv-risk-note { margin: 0; font-size: .91rem; border-left: 3px solid #ce9246; padding-left: .7rem; }
+.pv-risk-tiles {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    border-radius: .85rem;
+    padding: .95rem 0;
+    background: color-mix(in srgb, #288c9d 8%, transparent);
+}
+.pv-risk-tiles > div { padding: 0 1.25rem; font-size: .9rem; }
+.pv-risk-tiles > div + div { border-left: 1px solid color-mix(in srgb, currentColor 14%, transparent); }
+.pv-risk-tiles b { display: block; font-size: 1.4rem; letter-spacing: -.03em; font-weight: 670; }
+.pv-risk-stack {
+    display: flex;
+    overflow: hidden;
+    height: 1.12rem;
+    border-radius: .6rem;
+    margin-bottom: .85rem;
+}
+.pv-risk-stack i + i { border-left: 2px solid var(--st-background-color); }
+.pv-slice-0 { background: #4274e2; }
+.pv-slice-1 { background: #22a08d; }
+.pv-slice-2 { background: #8a6ddd; }
+.pv-slice-3 { background: #e69a47; }
+.pv-slice-4 { background: #ca668b; }
+.pv-slice-5 { background: #46819b; }
+.pv-slice-cash { background: #91a1b8; }
+.pv-risk-legend { display: flex; flex-wrap: wrap; gap: .6rem 1.9rem; }
+.pv-risk-legend > div { display: flex; gap: .52rem; align-items: center; font-size: .92rem; }
+.pv-risk-legend i { width: .72rem; height: .72rem; border-radius: 50%; flex-shrink: 0; }
+.pv-risk strong { font-weight: 600; }
+.pv-risk-effects > div, .pv-risk-pairs > div {
+    display: grid;
+    gap: .6rem 1.25rem;
+    align-items: center;
+    grid-template-columns: 1.2fr 1fr 1fr;
+    font-size: .94rem;
+    padding: .6rem .1rem;
+    border-top: 1px solid color-mix(in srgb, currentColor 11%, transparent);
+}
+.pv-risk-effects > div:first-child { font-size: .84rem; opacity: .84; }
+.pv-risk-effects span:not(:first-child), .pv-risk-pairs b { text-align: right; }
+.pv-risk-pairs > div { grid-template-columns: 1fr 1fr 4rem; }
+.pv-risk-pairs small { display: block; opacity: .8; }
+.pv-risk-scale {
+    position: relative;
+    height: .53rem;
+    margin: 0 .5rem;
+    background: linear-gradient(to right, #e7984e, #9eacbf55 50%, #4380dc);
+    border-radius: .4rem;
+}
+.pv-risk-scale::before, .pv-risk-scale i { position: absolute; top: 50%; transform: translate(-50%, -50%); }
+.pv-risk-scale::before { content: ""; left: 50%; height: 1.15rem; width: 1px; background: currentColor; opacity: .65; }
+.pv-risk-scale i { width: .95rem; height: .95rem; background: currentColor; border-radius: 50%; }
+.pv-risk-timeline { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); margin: 1.8rem 1.25rem 0; }
+.pv-risk-timeline > div { display: flex; flex-direction: column; position: relative; gap: .15rem; }
+.pv-risk-timeline > div:not(:last-child)::before {
+    content: "";
+    position: absolute;
+    width: 100%;
+    border-top: 2px solid color-mix(in srgb, currentColor 20%, transparent);
+    top: .35rem;
+}
+.pv-risk-timeline i { position: relative; width: .85rem; height: .85rem; background: #4985ed; border-radius: 50%; margin-bottom: .5rem; }
+.pv-risk-timeline > div:nth-child(2) i { background: #d7863f; }
+.pv-risk-timeline > div:last-child i { background: #209888; }
+.pv-risk-timeline.ongoing > div:last-child i { background: #d7863f; }
+.pv-risk-timeline span { font-size: .86rem; opacity: .84; }
+@container (max-width: 555px) {
+    .pv-risk-tiles { grid-template-columns: 1fr; padding: .32rem .85rem; }
+    .pv-risk-tiles > div {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: .2rem .7rem;
+        padding: .48rem 0;
+        font-size: .86rem;
+    }
+    .pv-risk-tiles > div + div { border: none; border-top: 1px solid color-mix(in srgb, currentColor 11%, transparent); }
+    .pv-risk-tiles b { font-size: 1.04rem; }
+    .pv-risk-legend { flex-direction: column; gap: .42rem; }
+    .pv-risk-legend strong { margin-left: auto; }
+    .pv-risk-pairs > div { grid-template-columns: 1fr auto; padding-bottom: .9rem; }
+    .pv-risk-scale { grid-area: 2 / 1 / 3 / -1; }
+    .pv-risk-effects > div { gap: .35rem; font-size: .87rem; }
+    .pv-risk-timeline { grid-template-columns: 1fr; gap: 0; margin: 1.25rem .35rem 0; }
+    .pv-risk-timeline > div { display: grid; grid-template-columns: 1.5rem 1fr auto; }
+    .pv-risk-timeline > div:not(:last-child) { padding-bottom: 1.2rem; }
+    .pv-risk-timeline > div:not(:last-child)::before {
+        height: 100%;
+        border-top: none;
+        border-left: 2px solid color-mix(in srgb, currentColor 20%, transparent);
+        left: .35rem;
+    }
+    .pv-risk-timeline span:first-of-type { grid-column: 2 / 4; }
+    .pv-risk-timeline strong { grid-column: 2; font-size: .9rem; }
+    .pv-risk-timeline i { margin: .2rem 0 0; }
 }

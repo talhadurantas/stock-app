@@ -114,7 +114,7 @@ def check_insights(frame):
     return card.inner_text()
 
 
-def select_contribution_option(frame, name):
+def select_radio(frame, name):
     # Streamlit paints the clickable label over the underlying radio input.
     option = frame.get_by_role("radio", name=name, exact=True)
     frame.locator("label").filter(has=option).click()
@@ -125,21 +125,48 @@ def check_attribution(frame):
     chart = frame.get_by_role("region", name="Contribution breakdown")
     for value in ("+67.50 USD", "+6.75%", "DEMO.IS", "+60.00", "+10.50", "-0.30 pp"):
         expect(chart).to_contain_text(value)
-    select_contribution_option(frame, "By source")
+    select_radio(frame, "By source")
     for value in ("Share prices", "+70.50", "+7.05 pp", "Currency moves", "Cash income", "-3.00"):
         expect(chart).to_contain_text(value)
-    select_contribution_option(frame, "What-if")
+    select_radio(frame, "What-if")
     for value in ("+88.50 USD", "+8.85%", "-2.00"):
         expect(chart).to_contain_text(value)
-    select_contribution_option(frame, "Difference")
+    select_radio(frame, "Difference")
     for value in ("+21.00 USD", "+2.10 pp", "+20.00", "+1.00"):
         expect(chart).to_contain_text(value)
     expect(frame.get_by_role("button", name="Attribution CSV")).to_be_visible()
-    select_contribution_option(frame, "Original")
+    select_radio(frame, "Original")
     expect(chart).to_contain_text("+67.50 USD")
-    select_contribution_option(frame, "By holding")
+    select_radio(frame, "By holding")
     expect(chart).to_contain_text("DEMO.IS")
     print("Attribution by holding and source passed for the original, what-if and difference.", flush=True)
+
+
+def check_risk(frame):
+    chart = frame.get_by_role("region", name="Risk breakdown")
+    for value in ("36.39%", "63.61%", "22.48%", "61.78%", "1.89"):
+        expect(chart).to_contain_text(value)
+    select_radio(frame, "Correlations")
+    for value in ("-0.08", "8 shared returns", "Short sample"):
+        expect(chart).to_contain_text(value)
+    select_radio(frame, "Stress tests")
+    for value in ("8 Jul 2024 – 9 Jul 2024", "-12.49 USD", "-1.17%", "-1.12%"):
+        expect(chart).to_contain_text(value)
+    select_radio(frame, "Recoveries")
+    for value in ("-2.27%", "1 day", "3 days", "11 Jul 2024"):
+        expect(chart).to_contain_text(value)
+    toggle = frame.get_by_text("Use what-if history", exact=True)
+    toggle.click()
+    expect(chart).to_contain_text("-4.75%")
+    select_radio(frame, "Concentration")
+    expect(chart).to_contain_text("44.10%")
+    toggle.click()
+    expect(chart).to_contain_text("22.48%")
+    details = frame.get_by_text("Risk details and CSV", exact=True)
+    details.click()
+    expect(frame.get_by_role("button", name="Risk CSV", exact=True)).to_be_visible()
+    details.click()
+    print("Concentration, shared returns, stress windows, recoveries, what-if switch and risk CSV passed.", flush=True)
 
 
 def check_mobile(frame, page):
@@ -180,6 +207,22 @@ def check_mobile(frame, page):
             expect(frame.get_by_role("heading", name="Performance attribution", exact=True)).to_be_in_viewport()
             attribution = frame.get_by_role("region", name="Contribution breakdown")
             assert attribution.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+            frame.get_by_role("link", name="Risk", exact=True).click()
+            expect(frame.get_by_role("heading", name="Risk intelligence", exact=True)).to_be_in_viewport()
+            risk = frame.get_by_role("region", name="Risk breakdown")
+            assert risk.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+            options = frame.get_by_role("radio", name=re.compile("^(Concentration|Correlations|Stress tests|Recoveries)$"))
+            labels = frame.locator("label").filter(has=options)
+            expect(labels).to_have_count(4)
+            boxes = labels.evaluate_all("els => els.map(el => el.getBoundingClientRect().toJSON())")
+            assert all(box["height"] >= 44 for box in boxes), boxes
+            assert abs(boxes[0]["y"] - boxes[1]["y"]) < 2 and boxes[2]["y"] > boxes[0]["y"], boxes
+            assert abs(boxes[2]["y"] - boxes[3]["y"]) < 2, boxes
+            select_radio(frame, "Recoveries")
+            expect(risk).to_contain_text("Recovery from low")
+            assert risk.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+            select_radio(frame, "Concentration")
+            expect(risk).to_contain_text("22.48%")
             frame.get_by_role("link", name="What-If Lab", exact=True).click()
             expect(frame.get_by_role("heading", name="Advanced What-If Lab")).to_be_in_viewport()
             assert frame.get_by_role("button", name="Run experiment").bounding_box()["height"] >= 44
@@ -292,6 +335,7 @@ def main():
         print("Default silence, opt-in across navigation and mute passed.", flush=True)
         check_mobile(frame, page)
         check_attribution(frame)
+        check_risk(frame)
         original_insights = check_insights(frame)
         check_player(frame, page)
         check_lab(frame, page)
@@ -339,6 +383,8 @@ def main():
         attribution = frame.get_by_role("region", name="Contribution breakdown")
         expect(attribution).to_contain_text("-10.00 USD")
         expect(attribution).to_contain_text("-0.91%")
+        risk = frame.get_by_role("region", name="Risk breakdown")
+        expect(risk).to_contain_text("entirely in cash")
         expect(frame.get_by_role("button", name="Run experiment")).to_have_count(0)
         print("Flat-market cash/fee comparison:", result, flush=True)
         frame.get_by_text("Brokerage statement", exact=True).click()
@@ -363,6 +409,7 @@ def main():
         expect(report).to_contain_text("Largest trade effect")
         expect(report).to_contain_text("SPY")
         expect(attribution).to_contain_text("USD")
+        expect(risk).to_contain_text("Effective holdings")
         frame.get_by_text("Hold instead", exact=True).click()
         expect(frame.get_by_text(re.compile("^Keep the position by skipping"))).to_be_visible()
         frame.get_by_role("button", name="Run experiment").click()
@@ -377,9 +424,18 @@ def main():
         inspector = frame.get_by_text("Inspect a trade", exact=True)
         expect(inspector).to_be_visible()
         trade_detail = frame.get_by_text(re.compile("^Skipping this trade would change"))
-        if not trade_detail.is_visible():
-            inspector.click()
-        expect(trade_detail).to_be_visible()
+        # The final ranking render can remount a collapsed expander while it is
+        # opening. Reopen it once if necessary and still require visible details.
+        for attempt in range(2):
+            if not trade_detail.is_visible():
+                inspector.click()
+            try:
+                expect(trade_detail).to_be_visible()
+                break
+            except AssertionError:
+                if attempt:
+                    raise
+                wait_for_render(frame)
         print("Tech growth, skip the 2017 switch, through 2024-12-31:", tech, flush=True)
         mixed = table([("2024-03-04", "Initial", "", "AAPL,THYAO.IS", "40,40"),
                        ("2024-03-06", "Fee", "", "", "")])
@@ -388,8 +444,13 @@ def main():
         expect(frame.get_by_text(re.compile("^Amounts in TRY"))).to_be_visible()
         expect(report).to_contain_text("TRY")
         expect(attribution).to_contain_text("TRY")
-        select_contribution_option(frame, "By source")
+        select_radio(frame, "By source")
         expect(attribution).to_contain_text("Currency moves")
+        select_radio(frame, "Stress tests")
+        expect(risk).to_contain_text("Effect (TRY)")
+        expect(risk).to_contain_text("THYAO.IS")
+        expect(risk).to_contain_text("AAPL")
+        print("Risk checks for cash, stock concentration and mixed-market stress in TRY passed.", flush=True)
         print("Cash, US stocks and mixed-market attribution in TRY passed.", flush=True)
         expect(experiment).to_have_count(0)
         print("Cash-only, benchmark and reporting-currency insights passed.", flush=True)

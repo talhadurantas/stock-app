@@ -36,6 +36,19 @@ Deposits and withdrawals change fund units. Each gain or loss uses the units out
 
 **Attribution CSV** includes unrounded amounts and points for each holding and source across available histories. **Daily ledger CSV** and **Download statement replay** include daily contributions by source for the original and any what-if history. **Summary report** in the transaction log includes totals by source.
 
+## Risk intelligence
+
+Open **Risk** in either workspace. Turn on **Use what-if history** to inspect the selected scenario or skipped trades without changing the original, the replay or the What-If Lab. All calculations use the chart dates and the prices already loaded. A statement must reconcile before its risk report is available.
+
+- **Concentration** shows the closing value by holding, including cash. The largest holding has two weights, one for the whole account and one for the invested portion. **Effective holdings** gives the equivalent number of equal positions. Divide each security's value by total securities, square and sum those fractions, then take the reciprocal. Cash and correlations are excluded. For more than five positions, the chart groups the rest and the details show every holding.
+- **Correlations** compares percentage returns for pairs of closing holdings, including available dates before purchase. Each pair uses only dates when both securities have an observed close. A shared return can span more than one day. Pearson correlation is unavailable for constant returns or fewer than five shared returns. The app flags fewer than 30 returns as a short sample. For larger portfolios, choose up to eight holdings at a time.
+- **Stress tests** applies historical price and currency moves to the closing amounts. The test holds that starting mix without trading, rebalancing, new fees or cash income. Each move spans consecutive dates with observed closes for every closing security. The app finds the lowest return across 1, 5, 21 or 63 moves when enough data exists. The worst dates can differ by history. **Choose dates** uses the first and last shared closes inside the range. **Deepest account decline** is available when both peak and low have shared closes. **Account then** gives the actual cash-flow-adjusted return for comparison.
+- **Recoveries** lists declines by depth using performance per 100. The timeline runs from the last high before a decline to the first close back at or above that high. The opening 100 counts, including when a fee lowers the first close. Durations are calendar days. For ongoing declines, elapsed time ends at the last chart date and the recovery date stays blank.
+
+Log prices reflect the provider's split and dividend adjustments. Statement prices reflect recorded splits and exchange rates, excluding cash dividends. The app identifies closing allocations that use earlier prices. The stress test illustrates a past move using holdings known at the end of the chart. It cannot predict a future loss.
+
+In the [statement demo](https://stock-app-drkienpnjsbecpxcxo3ina.streamlit.app/?demo=statement), DEMO is 22.48% of the whole account and 61.78% of the invested portion. Repeating the July 8–9 move on the closing mix would cost $12.49 (1.17%). The actual account fell 1.12% over those dates. Open **Risk details and CSV** to inspect and download the selected analysis.
+
 ## Advanced What-If Lab
 
 Open **What-If Lab** from the section links in either workspace. Choose an original trade, change one decision and select **Run experiment**. Each run compares the ending balance, fees and biggest drop against the same original history. The chart tracks actual money. The drop and return use the cash-flow-adjusted curve over the chart window.
@@ -210,7 +223,7 @@ Detailed statistics and the summary report include annualized tracking error and
 python -m unittest discover -s tests -v
 ```
 
-The offline tests cover portfolio and buy-and-hold accounting, trade execution, price retries, cash flows, fees, currency conversion, attribution and the Streamlit CSV and saved-comparison workflows.
+The offline tests cover portfolio and buy-and-hold accounting, trade execution, price retries, cash flows, fees, currency conversion, attribution, risk analysis and the Streamlit CSV and saved-comparison workflows.
 
 ## Streamlit Community Cloud
 
@@ -218,4 +231,4 @@ This project runs from `merhaba.py` on the `main` branch. The supporting Python 
 
 The footer shows a build identifier calculated from the app modules, theme configuration, stylesheet, dependencies file and example CSVs. The browser test waits up to five minutes for that build before verifying the demo. This catches a previous version still serving requests after a merge.
 
-**Monitor deployed portfolio** runs daily at 06:17 UTC and can also be started from GitHub Actions. It checks the build, example reconciliation, USD 21 impact, fee attribution, drawdown, ranking and offline project controls without contacting Yahoo Finance. A failed check appears in Actions. To run it locally with Chrome and Playwright installed, use `PYTHONPATH=. python tests/smoke_release.py --monitor`. Set `PORTFOLIO_APP_URL` to point to a local server instead of the public site.
+**Monitor deployed portfolio** runs daily at 06:17 UTC and can also be started from GitHub Actions. It checks the build, example reconciliation, USD 21 impact, fee attribution, all four risk views, drawdown, ranking and offline project controls without contacting Yahoo Finance. A failed check appears in Actions. To run it locally with Chrome and Playwright installed, use `PYTHONPATH=. python tests/smoke_release.py --monitor`. Set `PORTFOLIO_APP_URL` to point to a local server instead of the public site.
