@@ -20,6 +20,22 @@ Open the statement demo, supply your closing statement or run a transaction log.
 
 Estimated and impossible replays are excluded from trade highlights. An earlier closing price at the end of the original history or a reconciliation mismatch pauses the highlight. The report compares trades automatically for smaller histories. For larger ones, select **Rank trades** under **Decision impact** to run the full comparison and update the report. The app never names a winner from a sample.
 
+## Performance attribution
+
+Open **Attribution** in either workspace to see how the portfolio earned or lost money over the chart dates. Each row shows an amount in the reporting currency and a contribution in percentage points (pp). The points add up to the cash-flow-adjusted return, allowing for rounding.
+
+- **By holding** includes positions you sold, cash and a separate fee total. Each holding includes its currency effect. For larger portfolios, the chart shows the six largest contributions by absolute amount and groups the rest. **How contributions add up** lists every holding.
+- **By source** separates share prices, currency moves, cash income and fees. Currency moves revalue the previous exposure at the new exchange rate. The local price change uses that same new rate, so the interaction goes into share prices. Cash in another account currency also has a currency effect.
+- **Original**, **What-if** and **Difference** compare a saved scenario or skipped trades with the original replay. Difference subtracts original contributions from the alternative. It excludes changes in principal. Trade effects explain the same result and are never added to the total again.
+
+In the statement demo, DEMO gained $60 and DEMO.IS gained $10.50. After $3 in fees, the account gained **$67.50 (6.75%)**. Choose **By source** and **Difference** with the July 8 sale skipped. The extra **$21 (2.10 pp)** consists of $20 from share prices and $1 in saved fees.
+
+The transaction log uses adjusted prices, which already reflect the provider's adjustments for dividends and splits. Cash income is modeled interest. A brokerage statement uses recorded fills to revalue shares held just before each trade, then uses unadjusted closing prices on the shares left. Splits preserve value. Cash income includes recorded dividends and booked interest.
+
+Deposits and withdrawals change fund units. Each gain or loss uses the units outstanding when it occurred. A chart starting after funding measures changes from its first closing balance and excludes earlier gains and fees. The app checks the money and return totals at every close. A statement mismatch pauses attribution until closing cash and share counts reconcile.
+
+**Attribution CSV** includes unrounded amounts and points for each holding and source across available histories. **Daily ledger CSV** and **Download statement replay** include daily contributions by source for the original and any what-if history. **Summary report** in the transaction log includes totals by source.
+
 ## Advanced What-If Lab
 
 Open **What-If Lab** from the section links in either workspace. Choose an original trade, change one decision and select **Run experiment**. Each run compares the ending balance, fees and biggest drop against the same original history. The chart tracks actual money. The drop and return use the cash-flow-adjusted curve over the chart window.

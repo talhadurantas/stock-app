@@ -114,6 +114,27 @@ def check_insights(frame):
     return card.inner_text()
 
 
+def check_attribution(frame):
+    chart = frame.get_by_role("region", name="Contribution breakdown")
+    for value in ("+67.50 USD", "+6.75%", "DEMO.IS", "+60.00", "+10.50", "-0.30 pp"):
+        expect(chart).to_contain_text(value)
+    frame.get_by_role("radio", name="By source", exact=True).click()
+    for value in ("Share prices", "+70.50", "+7.05 pp", "Currency moves", "Cash income", "-3.00"):
+        expect(chart).to_contain_text(value)
+    frame.get_by_role("radio", name="What-if", exact=True).click()
+    for value in ("+88.50 USD", "+8.85%", "-2.00"):
+        expect(chart).to_contain_text(value)
+    frame.get_by_role("radio", name="Difference", exact=True).click()
+    for value in ("+21.00 USD", "+2.10 pp", "+20.00", "+1.00"):
+        expect(chart).to_contain_text(value)
+    expect(frame.get_by_role("button", name="Attribution CSV")).to_be_visible()
+    frame.get_by_role("radio", name="Original", exact=True).click()
+    expect(chart).to_contain_text("+67.50 USD")
+    frame.get_by_role("radio", name="By holding", exact=True).click()
+    expect(chart).to_contain_text("DEMO.IS")
+    print("Attribution by holding and source passed for the original, what-if and difference.", flush=True)
+
+
 def check_mobile(frame, page):
     """Exercise the compact layouts and motion preference in the sample account."""
     player = frame.get_by_role("region", name="Portfolio replay")
@@ -148,6 +169,10 @@ def check_mobile(frame, page):
             insights = frame.get_by_role("region", name="Portfolio insights")
             expect(insights.get_by_role("heading", name="Portfolio insights")).to_be_in_viewport()
             assert insights.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+            frame.get_by_role("link", name="Attribution", exact=True).click()
+            expect(frame.get_by_role("heading", name="Performance attribution", exact=True)).to_be_in_viewport()
+            attribution = frame.get_by_role("region", name="Contribution breakdown")
+            assert attribution.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
             frame.get_by_role("link", name="What-If Lab", exact=True).click()
             expect(frame.get_by_role("heading", name="Advanced What-If Lab")).to_be_in_viewport()
             assert frame.get_by_role("button", name="Run experiment").bounding_box()["height"] >= 44
@@ -259,6 +284,7 @@ def main():
         expect(sounds).to_have_attribute("aria-pressed", "false")
         print("Default silence, opt-in across navigation and mute passed.", flush=True)
         check_mobile(frame, page)
+        check_attribution(frame)
         original_insights = check_insights(frame)
         check_player(frame, page)
         check_lab(frame, page)
@@ -303,6 +329,9 @@ def main():
         report = frame.get_by_role("region", name="Portfolio insights")
         expect(report).to_contain_text("10.00 USD loss")
         expect(report).to_contain_text("No trades to compare")
+        attribution = frame.get_by_role("region", name="Contribution breakdown")
+        expect(attribution).to_contain_text("-10.00 USD")
+        expect(attribution).to_contain_text("-0.91%")
         expect(frame.get_by_role("button", name="Run experiment")).to_have_count(0)
         print("Flat-market cash/fee comparison:", result, flush=True)
         frame.get_by_text("Brokerage statement", exact=True).click()
@@ -326,6 +355,7 @@ def main():
         print("Transaction log trade preview and reset passed.", flush=True)
         expect(report).to_contain_text("Largest trade effect")
         expect(report).to_contain_text("SPY")
+        expect(attribution).to_contain_text("USD")
         frame.get_by_text("Hold instead", exact=True).click()
         expect(frame.get_by_text(re.compile("^Keep the position by skipping"))).to_be_visible()
         frame.get_by_role("button", name="Run experiment").click()
@@ -350,6 +380,10 @@ def main():
         lira = replay(frame, mixed, 2, date(2024,3,4), date(2024,3,6), 1000, 0, name="istanbul", report="TRY")
         expect(frame.get_by_text(re.compile("^Amounts in TRY"))).to_be_visible()
         expect(report).to_contain_text("TRY")
+        expect(attribution).to_contain_text("TRY")
+        frame.get_by_role("radio", name="By source", exact=True).click()
+        expect(attribution).to_contain_text("Currency moves")
+        print("Cash, US stocks and mixed-market attribution in TRY passed.", flush=True)
         expect(experiment).to_have_count(0)
         print("Cash-only, benchmark and reporting-currency insights passed.", flush=True)
         expect(frame.get_by_text("Decision analysis CSV", exact=True)).to_have_count(0)

@@ -9,6 +9,7 @@ import streamlit as st
 
 from analytics import drawdown
 from appearance import loading, replay_anchor
+from attribution_view import reports_for, show_attribution
 from broker_view import broker_activity
 from currencies import SUPPORTED
 from decision_view import auto_compare, prepare_decisions, rate_text, return_note, show_decisions
@@ -18,7 +19,7 @@ from insights import build_report, price_context
 from lab_view import show_lab
 from offline import PRIVACY, save_statement_snapshot
 from replay_view import statement_player
-from statements import read_balances, read_closes, read_fills, reconcile, replay_statement
+from statements import read_balances, read_close_data, read_fills, reconcile, replay_statement
 from transactions import PortfolioError
 from uploads import session_upload
 
@@ -121,9 +122,9 @@ def show_statement():
     try:
         with loading("Matching activity to closing prices…"):
             fills = read_fills(activity, account)
-            closes = read_closes(prices, fills, account)
+            closes, close_fx = read_close_data(prices, fills, account)
             end, expected = read_balances(balances)
-            original = replay_statement(fills, closes, opening, end)
+            original = replay_statement(fills, closes, opening, end, close_fx=close_fx)
     except PortfolioError as exc:
         st.error(str(exc))
         return
@@ -171,7 +172,7 @@ def show_statement():
     try:
         if skipped:
             with loading("Replaying the selected scenario…"):
-                views["What-if"] = replay_statement(fills, closes, opening, end, skipped=skipped)
+                views["What-if"] = replay_statement(fills, closes, opening, end, skipped=skipped, close_fx=close_fx)
     except PortfolioError as exc:
         st.warning(f"What-if scenario: {exc}")
     comparison = st.container()
@@ -222,6 +223,8 @@ def show_statement():
         summary["XIRR since funding"] = [rate_text(v.returns.xirr) for v in views.values()]
         st.dataframe(summary.round(3), width="stretch")
         st.caption(return_note(original.returns))
+    reports = reports_for(original.attribution, views["What-if"].attribution if "What-if" in views else None)
+    show_attribution(reports, account, "fills", skipped=skipped, reconciled=matched["Match"].all())
     show_lab(original, account, statement=(fills, closes, opening),
              snapshot=(*snapshot, sha256(balances).digest()), reconciled=matched["Match"].all())
     st.download_button("Save offline project",
@@ -239,6 +242,8 @@ def show_statement():
     ledger.columns = [" ".join(column) for column in ledger.columns]
     for name, view in views.items():
         ledger.loc[end, f"{name} XIRR since funding (%)"] = 100 * view.returns.xirr
+        if view.attribution.verified and matched["Match"].all():
+            ledger = ledger.join(view.attribution.daily_export(account).add_prefix(name + " attribution: "))
     st.download_button("Download statement replay", ledger.to_csv(index_label="Date"), "statement_replay.csv",
                        "text/csv", key="statement_ledger", on_click="ignore")
     show_decisions(account, "fills", decisions)

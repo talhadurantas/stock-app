@@ -5,6 +5,7 @@ from math import fsum, isclose, isfinite
 
 import pandas as pd
 
+from attribution import Attribution, StatementEffects
 from cashflows import AccountReturn, account_return
 from currencies import SUPPORTED
 from transactions import PortfolioError, csv_rows, parse_date, symbol
@@ -92,7 +93,13 @@ def read_fills(data, account):
 
 
 def read_closes(data, fills, account):
+    return read_close_data(data, fills, account)[0]
+
+
+def read_close_data(data, fills, account):
+    """Keep the observed FX for attribution alongside the converted closing marks."""
     quotes = {}
+    rates = {}
     currencies = {}
     for fill in fills:
         if fill.currency and currencies.setdefault(fill.ticker, fill.currency) != fill.currency:
@@ -107,10 +114,11 @@ def read_closes(data, fills, account):
             if currencies.setdefault(ticker, currency) != currency:
                 raise PortfolioError(f"The quote currency for {ticker} changed.")
             quotes[key] = number(row, "Close", positive=True) * fx
+            rates[key] = fx
         except PortfolioError as exc:
             raise PortfolioError(f"Closes CSV line {line}: {exc}") from exc
-    return pd.DataFrame([(d, t, p) for (d, t), p in quotes.items()],
-                        columns=["Date", "Ticker", "Price"]).pivot(index="Date", columns="Ticker", values="Price").sort_index()
+    frame = pd.DataFrame([(d, t, p) for (d, t), p in quotes.items()], columns=["Date", "Ticker", "Price"])
+    return frame.pivot(index="Date", columns="Ticker", values="Price").sort_index(), rates
 
 
 def read_balances(data):
@@ -139,11 +147,12 @@ class StatementResult:
     last_close_dates: dict[str, pd.Timestamp]
     returns: AccountReturn
     positions: list[dict[str, float]] | None = None  # Account money, in daily index order.
+    attribution: Attribution | None = None
 
 
-def replay_statement(fills, closes, opening_cash, end, *, skipped=()):
+def replay_statement(fills, closes, opening_cash, end, *, skipped=(), close_fx=None):
     return replay_timeline(statement_timeline(fills, closes, end), opening_cash, skipped=skipped,
-                           capture_positions=True)
+                           capture_positions=True, effects=StatementEffects(close_fx) if close_fx is not None else None)
 
 
 def statement_timeline(fills, closes, end):
@@ -161,7 +170,7 @@ def statement_timeline(fills, closes, end):
     return [(day, activities.get(day, ()), quotes.get(day, {})) for day in days]
 
 
-def replay_timeline(timeline, opening_cash, *, skipped=(), capture_positions=False):
+def replay_timeline(timeline, opening_cash, *, skipped=(), capture_positions=False, effects=None):
     # Ranking replays need only totals. Keep the sparse closing book for a visible path.
     positions = [] if capture_positions else None
     if not isfinite(opening_cash) or opening_cash < 0:
@@ -169,11 +178,15 @@ def replay_timeline(timeline, opening_cash, *, skipped=(), capture_positions=Fal
     cash, fund_units, nav = float(opening_cash), opening_cash / 100, 100.0
     holdings, marks, close_dates, records = {}, {}, {}, []
     for day, activity, observed in timeline:
+        if effects is not None:
+            effects.begin(day)
         traded = set()
         flow = fees = 0.0
         for fill in activity:
             if fill.line in skipped:
                 continue
+            if effects is not None:
+                effects.activity(fill, holdings, marks, fund_units)
             ticker, amount, qty = fill.ticker, fill.amount, fill.quantity
             if fill.action in ("Deposit", "Withdrawal"):
                 invested = fsum(q * marks[t] for t, q in holdings.items())
@@ -214,6 +227,8 @@ def replay_timeline(timeline, opening_cash, *, skipped=(), capture_positions=Fal
         missing = traded.intersection(holdings).difference(observed)
         if missing:
             raise PortfolioError(f"Missing unadjusted close for {', '.join(sorted(missing))} on {day.date()}.")
+        if effects is not None:
+            effects.close(holdings, marks, observed, fund_units)
         marks.update(observed)
         close_dates.update(dict.fromkeys(observed, day))
         carried = ", ".join(f"{ticker} ({close_dates[ticker].date()})"
@@ -229,7 +244,8 @@ def replay_timeline(timeline, opening_cash, *, skipped=(), capture_positions=Fal
     ]).set_index("Date")
     returns = account_return(daily.index[0], opening_cash, daily["External flow"].items(), daily.index[-1],
                              daily.Balance.iloc[-1], daily.Fees.sum())
-    return StatementResult(daily, holdings, cash, {t: close_dates[t] for t in holdings}, returns, positions)
+    attribution = effects.report(daily, opening_cash) if effects is not None else None
+    return StatementResult(daily, holdings, cash, {t: close_dates[t] for t in holdings}, returns, positions, attribution)
 
 
 def reconcile(result, expected):
