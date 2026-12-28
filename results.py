@@ -20,6 +20,7 @@ from insight_view import show_insights
 from insights import build_report
 from lab_view import show_lab
 from replay_view import log_player
+from risk_view import show_risk
 from transactions import BUY_AND_HOLD, export_log
 
 
@@ -161,6 +162,7 @@ def show_results(result, alternative, scenario_error, bench, cash_rate, risk_fre
     show_insights(insights)
     reports = reports_for(log_attribution(result), log_attribution(alternative) if alternative is not None else None)
     show_attribution(reports, result.currency, "log", passive=ledger[BUY_AND_HOLD].iloc[-1] - 100)
+    show_risk(result, alternative, result.currency)
     with st.container(border=True):
         replay_anchor()
         log_player(result, alternative, markers)

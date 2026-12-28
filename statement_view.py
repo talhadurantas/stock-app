@@ -19,6 +19,7 @@ from insights import build_report, price_context
 from lab_view import show_lab
 from offline import PRIVACY, save_statement_snapshot
 from replay_view import statement_player
+from risk_view import show_risk
 from statements import read_balances, read_close_data, read_fills, reconcile, replay_statement
 from transactions import PortfolioError
 from uploads import session_upload
@@ -225,6 +226,7 @@ def show_statement():
         st.caption(return_note(original.returns))
     reports = reports_for(original.attribution, views["What-if"].attribution if "What-if" in views else None)
     show_attribution(reports, account, "fills", skipped=skipped, reconciled=matched["Match"].all())
+    show_risk(original, views.get("What-if"), account, closes=closes, fills=fills, reconciled=matched["Match"].all())
     show_lab(original, account, statement=(fills, closes, opening),
              snapshot=(*snapshot, sha256(balances).digest()), reconciled=matched["Match"].all())
     st.download_button("Save offline project",
