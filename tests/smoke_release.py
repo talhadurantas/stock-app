@@ -114,23 +114,30 @@ def check_insights(frame):
     return card.inner_text()
 
 
+def select_contribution_option(frame, name):
+    # Streamlit paints the clickable label over the underlying radio input.
+    option = frame.get_by_role("radio", name=name, exact=True)
+    frame.locator("label").filter(has=option).click()
+    expect(option).to_be_checked()
+
+
 def check_attribution(frame):
     chart = frame.get_by_role("region", name="Contribution breakdown")
     for value in ("+67.50 USD", "+6.75%", "DEMO.IS", "+60.00", "+10.50", "-0.30 pp"):
         expect(chart).to_contain_text(value)
-    frame.get_by_role("radio", name="By source", exact=True).click()
+    select_contribution_option(frame, "By source")
     for value in ("Share prices", "+70.50", "+7.05 pp", "Currency moves", "Cash income", "-3.00"):
         expect(chart).to_contain_text(value)
-    frame.get_by_role("radio", name="What-if", exact=True).click()
+    select_contribution_option(frame, "What-if")
     for value in ("+88.50 USD", "+8.85%", "-2.00"):
         expect(chart).to_contain_text(value)
-    frame.get_by_role("radio", name="Difference", exact=True).click()
+    select_contribution_option(frame, "Difference")
     for value in ("+21.00 USD", "+2.10 pp", "+20.00", "+1.00"):
         expect(chart).to_contain_text(value)
     expect(frame.get_by_role("button", name="Attribution CSV")).to_be_visible()
-    frame.get_by_role("radio", name="Original", exact=True).click()
+    select_contribution_option(frame, "Original")
     expect(chart).to_contain_text("+67.50 USD")
-    frame.get_by_role("radio", name="By holding", exact=True).click()
+    select_contribution_option(frame, "By holding")
     expect(chart).to_contain_text("DEMO.IS")
     print("Attribution by holding and source passed for the original, what-if and difference.", flush=True)
 
@@ -381,7 +388,7 @@ def main():
         expect(frame.get_by_text(re.compile("^Amounts in TRY"))).to_be_visible()
         expect(report).to_contain_text("TRY")
         expect(attribution).to_contain_text("TRY")
-        frame.get_by_role("radio", name="By source", exact=True).click()
+        select_contribution_option(frame, "By source")
         expect(attribution).to_contain_text("Currency moves")
         print("Cash, US stocks and mixed-market attribution in TRY passed.", flush=True)
         expect(experiment).to_have_count(0)
