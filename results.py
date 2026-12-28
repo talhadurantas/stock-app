@@ -13,6 +13,7 @@ from analytics import (PERCENT_METRICS, active_returns, benchmark_stats, daily_r
 from appearance import replay_anchor
 from attribution import log_attribution
 from attribution_view import reports_for, show_attribution
+from behavior_view import show_behavior
 from charts import BLUE, ORANGE, growth_chart
 from decision_view import auto_compare, prepare_decisions, rate_text, return_note, show_decisions
 from decisions import balance_changes, decision_orders, portfolio_decisions, prior_closes
@@ -163,6 +164,7 @@ def show_results(result, alternative, scenario_error, bench, cash_rate, risk_fre
     reports = reports_for(log_attribution(result), log_attribution(alternative) if alternative is not None else None)
     show_attribution(reports, result.currency, "log", passive=ledger[BUY_AND_HOLD].iloc[-1] - 100)
     show_risk(result, alternative, result.currency)
+    show_behavior(result, alternative, result.currency)
     with st.container(border=True):
         replay_anchor()
         log_player(result, alternative, markers)

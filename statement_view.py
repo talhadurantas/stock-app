@@ -10,6 +10,7 @@ import streamlit as st
 from analytics import drawdown
 from appearance import loading, replay_anchor
 from attribution_view import reports_for, show_attribution
+from behavior_view import show_behavior
 from broker_view import broker_activity
 from currencies import SUPPORTED
 from decision_view import auto_compare, prepare_decisions, rate_text, return_note, show_decisions
@@ -227,6 +228,8 @@ def show_statement():
     reports = reports_for(original.attribution, views["What-if"].attribution if "What-if" in views else None)
     show_attribution(reports, account, "fills", skipped=skipped, reconciled=matched["Match"].all())
     show_risk(original, views.get("What-if"), account, closes=closes, fills=fills, reconciled=matched["Match"].all())
+    show_behavior(original, views.get("What-if"), account, fills=fills, closes=closes, skipped=skipped,
+                  reconciled=matched["Match"].all())
     show_lab(original, account, statement=(fills, closes, opening),
              snapshot=(*snapshot, sha256(balances).digest()), reconciled=matched["Match"].all())
     st.download_button("Save offline project",

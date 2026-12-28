@@ -1,4 +1,4 @@
-# Load the risk analysis and updated controls on a clean Streamlit startup.
+# Load investor behavior and the updated replay on a clean Streamlit startup.
 altair==6.3.0
 exchange-calendars==4.13.3
 matplotlib==3.10.8

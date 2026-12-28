@@ -121,6 +121,15 @@ def read_close_data(data, fills, account):
     return frame.pivot(index="Date", columns="Ticker", values="Price").sort_index(), rates
 
 
+def split_adjusted_closes(closes, fills, dates, symbols):
+    """Express observed prices in final share units. Split-day closes use the new quantity."""
+    prices = closes.reindex(index=dates, columns=symbols).astype(float)
+    for fill in fills:
+        if fill.action == "Split" and fill.ticker in prices and dates[0] < fill.day <= dates[-1]:
+            prices.loc[prices.index < fill.day, fill.ticker] /= fill.quantity
+    return prices
+
+
 def read_balances(data):
     dates, expected = set(), {}
     for line, row in csv_rows(data, BALANCE_COLUMNS):

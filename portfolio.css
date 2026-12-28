@@ -358,32 +358,32 @@
 }
 
 /* Contribution bars share a zero line. Values and signs are visible without hover. */
-:is(.st-key-attribution_panel, .st-key-risk_panel) {
+:is(.st-key-attribution_panel, .st-key-risk_panel, .st-key-behavior_panel) {
     padding: clamp(.85rem, 2vw, 1.5rem);
     border-color: color-mix(in srgb, #5288e6 32%, transparent);
     background: linear-gradient(125deg, #4689ef0d, #9281f006);
 }
-#performance-attribution, #risk-intelligence { scroll-margin-top: 5rem; }
-:is(.st-key-attribution_panel, .st-key-risk_panel) [role="radiogroup"] {
+#performance-attribution, #risk-intelligence, #investor-behavior { scroll-margin-top: 5rem; }
+:is(.st-key-attribution_panel, .st-key-risk_panel, .st-key-behavior_panel) [role="radiogroup"] {
     gap: .3rem;
     width: fit-content;
     border-radius: .8rem;
     background: color-mix(in srgb, currentColor 4%, transparent);
     padding: .24rem;
 }
-:is(.st-key-attribution_panel, .st-key-risk_panel) [role="radiogroup"] label {
+:is(.st-key-attribution_panel, .st-key-risk_panel, .st-key-behavior_panel) [role="radiogroup"] label {
     padding: .38rem .82rem;
     border: 1px solid transparent;
     border-radius: .62rem;
     margin: 0;
 }
-:is(.st-key-attribution_panel, .st-key-risk_panel) [role="radiogroup"] label > div > div:first-child:not([data-testid]) { display: none; }
-:is(.st-key-attribution_panel, .st-key-risk_panel) [role="radiogroup"] label:focus-within { outline: 2px solid #5989f2; }
-:is(.st-key-attribution_panel, .st-key-risk_panel) [role="radiogroup"] label:has(input:checked) {
+:is(.st-key-attribution_panel, .st-key-risk_panel, .st-key-behavior_panel) [role="radiogroup"] label > div > div:first-child:not([data-testid]) { display: none; }
+:is(.st-key-attribution_panel, .st-key-risk_panel, .st-key-behavior_panel) [role="radiogroup"] label:focus-within { outline: 2px solid #5989f2; }
+:is(.st-key-attribution_panel, .st-key-risk_panel, .st-key-behavior_panel) [role="radiogroup"] label:has(input:checked) {
     background: #5781f127;
     border-color: #5283ff66;
 }
-:is(.st-key-attribution_panel, .st-key-risk_panel) [role="radiogroup"] label p { font-size: .91rem; font-weight: 550; }
+:is(.st-key-attribution_panel, .st-key-risk_panel, .st-key-behavior_panel) [role="radiogroup"] label p { font-size: .91rem; font-weight: 550; }
 .pv-attribution {
     container-type: inline-size;
     overflow-wrap: anywhere;
@@ -443,9 +443,9 @@
     .pv-effect-totals b { font-size: 1.19rem; }
 }
 @media (max-width: 640px) {
-    :is(.st-key-attribution_panel, .st-key-risk_panel) [role="radiogroup"] { gap: .1rem; }
-    :is(.st-key-attribution_panel, .st-key-risk_panel) [role="radiogroup"] label { min-height: 44px; padding-inline: .42rem; }
-    :is(.st-key-attribution_panel, .st-key-risk_panel) [role="radiogroup"] label p { font-size: .83rem; }
+    :is(.st-key-attribution_panel, .st-key-risk_panel, .st-key-behavior_panel) [role="radiogroup"] { gap: .1rem; }
+    :is(.st-key-attribution_panel, .st-key-risk_panel, .st-key-behavior_panel) [role="radiogroup"] label { min-height: 44px; padding-inline: .42rem; }
+    :is(.st-key-attribution_panel, .st-key-risk_panel, .st-key-behavior_panel) [role="radiogroup"] label p { font-size: .83rem; }
 }
 
 /* Risk views share a compact control strip with attribution. */
@@ -565,4 +565,61 @@
     .pv-risk-timeline span:first-of-type { grid-column: 2 / 4; }
     .pv-risk-timeline strong { grid-column: 2; font-size: .9rem; }
     .pv-risk-timeline i { margin: .2rem 0 0; }
+}
+
+/* Keep the three steps of a trade readable in the same order at phone width. */
+.st-key-behavior_panel {
+    background: linear-gradient(115deg, #8d6bc70a, #548def08);
+    border-color: color-mix(in srgb, #9171d4 32%, transparent);
+}
+.st-key-behavior_panel [role="radiogroup"] label:has(input:checked) {
+    background: #8c65d322;
+    border-color: #9376d075;
+}
+.pv-behavior {
+    container-type: inline-size;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+.pv-behavior strong { font-size: 1.04rem; font-weight: 610; }
+.pv-behavior-tiles {
+    display: grid;
+    gap: .8rem;
+    margin-top: 1rem;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.pv-behavior-tiles > div {
+    display: grid;
+    gap: .12rem;
+    border-radius: .8rem;
+    padding: .85rem 1rem;
+    background: #7c8dba12;
+}
+.pv-behavior-tiles > div:last-child { background: #8c6aef1a; }
+.pv-behavior-tiles span { font-size: .9rem; font-weight: 520; }
+.pv-behavior-tiles b { font-size: 1.45rem; font-weight: 640; letter-spacing: -.025em; }
+.pv-behavior-tiles small { font-size: .84rem; opacity: .8; }
+.pv-behavior p { margin: .95rem 0 0; font-size: .95rem; line-height: 1.5; }
+.pv-behavior p.pv-behavior-note { padding-left: .75rem; border-left: 3px solid #9372d7; font-size: .89rem; }
+.pv-trading-months { font-variant-numeric: tabular-nums; font-size: .9rem; }
+.pv-trading-months > div {
+    display: grid;
+    grid-template-columns: 5rem minmax(0, 1fr) auto;
+    align-items: center;
+    gap: .8rem;
+    margin-top: .45rem;
+}
+.pv-trading-months i { height: .65rem; background: #8c72db; border-radius: 0 .45rem .45rem 0; }
+.pv-trading-months b { text-align: right; min-width: 2.5rem; }
+@container (max-width: 565px) {
+    .pv-behavior-tiles { grid-template-columns: minmax(0,1fr); gap: .4rem; }
+    .pv-behavior-tiles > div { grid-template-columns: 1fr auto; align-items: center; padding: .65rem .85rem; }
+    .pv-behavior-tiles b { grid-column: 2; grid-row: 1 / 3; font-size: 1.08rem; text-align: right; }
+    .pv-behavior-tiles small { grid-column: 1; }
+}
+@media (max-width: 420px) {
+    .st-key-behavior_panel [role="radiogroup"] { width: 100%; }
+    .st-key-behavior_panel [role="radiogroup"] div:has(> label) { flex: 1 1 28%; }
+    .st-key-behavior_panel [role="radiogroup"] label { width: 100%; justify-content: center; padding: .3rem; }
+    .st-key-behavior_panel [role="radiogroup"] label p { text-align: center; font-size: .78rem; }
 }

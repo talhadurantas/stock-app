@@ -1,6 +1,6 @@
 """Close-by-close replay, account valuation and holding contributions."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from math import fsum, isfinite
 
 import numpy as np
@@ -50,6 +50,8 @@ class Backtest:
     trades: tuple[Trade, ...]
     history: pd.DataFrame      # Includes activity before a cropped reporting window
     source_prices: pd.DataFrame | None = None  # Native closing prices for an offline replay
+    # Actual quantities before and after each symbol's execution by date and instruction.
+    unit_changes: dict[tuple[pd.Timestamp, int], dict[str, tuple[float, float]]] = field(default_factory=dict)
 
 
 def backtest(prices: pd.DataFrame, trades: list[Trade], benchmark: str, start, end,
@@ -119,6 +121,7 @@ def replay(inputs, trades):
     net_invested = cash * initial_fx
     prior_values, prior_cash = {}, net_invested
     daily, positions, accounts, contributions, snapshots = [], [], [], [], []
+    last_units, unit_changes = {}, {}
     carried, hold_carried = {}, {}
     first_cash_day = sessions.cash_days[0] if len(sessions.cash_days) else None
     for i, (day, observed, marked, fx) in enumerate(zip(calendar, raw_rows, mark_rows, report_fx)):
@@ -142,6 +145,15 @@ def replay(inputs, trades):
         try:
             events_today = book.execute_day(day, cash, units, values, quotes)
             for trade, before, cash, event in events_today:
+                if event["Sold"] or event["Bought"]:
+                    # A rebalance can sell and repurchase a symbol at the same close.
+                    # Keep its net change, preserving distinct instructions on that date.
+                    changes = unit_changes.setdefault((day, trade.row), {})
+                    for ticker in sorted(last_units.keys() | units.keys()):
+                        old, new = last_units.get(ticker, 0.), units.get(ticker, 0.)
+                        if old != new:
+                            changes[ticker] = changes.get(ticker, (old,))[0], new
+                    last_units = units.copy()
                 before *= fx
                 if shares:
                     unit_price = before / shares
@@ -220,4 +232,5 @@ def replay(inputs, trades):
                              account.Balance.iloc[-1], history["Fee"].sum())
     return Backtest(ledger[["Portfolio", "Benchmark", "Cash", BUY_AND_HOLD]], assets, events, tuple(sorted(book.pending)),
                     carried, hold_carried, account, attribution, currencies.report, no_orders,
-                    ledger.index.intersection(inputs.benchmark_closes), returns, inputs, tuple(trades), history)
+                    ledger.index.intersection(inputs.benchmark_closes), returns, inputs, tuple(trades), history,
+                    unit_changes=unit_changes)

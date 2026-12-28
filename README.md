@@ -49,6 +49,18 @@ Log prices reflect the provider's split and dividend adjustments. Statement pric
 
 In the [statement demo](https://stock-app-drkienpnjsbecpxcxo3ina.streamlit.app/?demo=statement), DEMO is 22.48% of the whole account and 61.78% of the invested portion. Repeating the July 8–9 move on the closing mix would cost $12.49 (1.17%). The actual account fell 1.12% over those dates. Open **Risk details and CSV** to inspect and download the selected analysis.
 
+## Investor behavior
+
+Choose **Behavior** in either workspace to review the trades behind the results. **Use what-if trades** switches just this report to the selected alternative. Open **Behavior details and CSV** to inspect or download the rows for the current view. The report uses prices already loaded and requires a reconciled brokerage statement in the statement workspace.
+
+- **Sale timing** compares each sale with the quantity-weighted average entry price and then with the 5th, 20th or 60th observed close after the sale, or the final chart close. A missing later price stays blank and that sale is left out of the follow-up count. The comparison excludes trading fees and cash income. Use **Decision impact** to see what skipping a trade would have done to the account.
+- **Below cost** counts observed closes below average entry while the position was open. Missing prices neither extend nor end a stretch. The report compares the median age of positions sold at a gain and at a loss. Age starts with the first purchase and resets after a full exit.
+- **Trading pace** shows trading days, fees and the busiest months. A quick reversal means switching between buying and selling the same security on separate instructions within seven calendar days. Planned rebalancing can also produce these switches. Each log row counts once, even when it trades several stocks.
+
+Prices use the reporting currency. Statement quantities and prices reflect recorded splits. Transaction log prices include the provider’s split and dividend adjustments. Purchases before the first chart date establish entry cost and age, while activity counts start on the chart.
+
+In the [statement demo](https://stock-app-drkienpnjsbecpxcxo3ina.streamlit.app/?demo=statement), DEMO sold at $110 against a $100 average entry. Five closes later it was $116, up another 5.45%. One sale is too little evidence to establish a habit.
+
 ## Advanced What-If Lab
 
 Open **What-If Lab** from the section links in either workspace. Choose an original trade, change one decision and select **Run experiment**. Each run compares the ending balance, fees and biggest drop against the same original history. The chart tracks actual money. The drop and return use the cash-flow-adjusted curve over the chart window.
@@ -223,7 +235,7 @@ Detailed statistics and the summary report include annualized tracking error and
 python -m unittest discover -s tests -v
 ```
 
-The offline tests cover portfolio and buy-and-hold accounting, trade execution, price retries, cash flows, fees, currency conversion, attribution, risk analysis and the Streamlit CSV and saved-comparison workflows.
+The offline tests cover portfolio and buy-and-hold accounting, trade execution, price retries, cash flows, fees, currency conversion, attribution, risk analysis, investor behavior and the Streamlit CSV and saved-comparison workflows.
 
 ## Streamlit Community Cloud
 
@@ -231,4 +243,4 @@ This project runs from `merhaba.py` on the `main` branch. The supporting Python 
 
 The footer shows a build identifier calculated from the app modules, theme configuration, stylesheet, dependencies file and example CSVs. The browser test waits up to five minutes for that build before verifying the demo. This catches a previous version still serving requests after a merge.
 
-**Monitor deployed portfolio** runs daily at 06:17 UTC and can also be started from GitHub Actions. It checks the build, example reconciliation, USD 21 impact, fee attribution, all four risk views, drawdown, ranking and offline project controls without contacting Yahoo Finance. A failed check appears in Actions. To run it locally with Chrome and Playwright installed, use `PYTHONPATH=. python tests/smoke_release.py --monitor`. Set `PORTFOLIO_APP_URL` to point to a local server instead of the public site.
+**Monitor deployed portfolio** runs daily at 06:17 UTC and can also be started from GitHub Actions. It checks the build, example reconciliation, USD 21 impact, fee attribution, all four risk views, all three behavior views, drawdown, ranking and offline project controls without contacting Yahoo Finance. A failed check appears in Actions. To run it locally with Chrome and Playwright installed, use `PYTHONPATH=. python tests/smoke_release.py --monitor`. Set `PORTFOLIO_APP_URL` to point to a local server instead of the public site.

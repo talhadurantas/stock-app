@@ -282,7 +282,8 @@ def main():
         if workspace == "Brokerage statement":
             if show_statement():
                 shortcuts(jump, [("Insights", "portfolio-insights"), ("Attribution", "performance-attribution"),
-                                 ("Risk", "risk-intelligence"), ("What-If Lab", "what-if-lab"),
+                                 ("Risk", "risk-intelligence"), ("Behavior", "investor-behavior"),
+                                 ("What-If Lab", "what-if-lab"),
                                  ("Skip trades", "skip-trades"), ("Replay", "portfolio-replay"),
                                  ("Trade ranking", "decision-impact"), ("Activity", "statement-reconciliation"),
                                  ("Price check", "price-freshness")])
@@ -417,7 +418,7 @@ def transaction_workspace(jump):
         if previous_signature == signature:
             shortcuts(jump, [("Performance", "performance"), ("Insights", "portfolio-insights"),
                              ("Attribution", "performance-attribution"), ("Risk", "risk-intelligence"),
-                             ("What-If Lab", "what-if-lab"),
+                             ("Behavior", "investor-behavior"), ("What-If Lab", "what-if-lab"),
                              ("Replay", "portfolio-replay"),
                              ("Account", "account-value-and-investment-gain"), ("Trade ranking", "decision-impact"),
                              ("Exports", "exports"), ("Settings", "portfolio-settings"), ("Edit log", "transaction-log")])
