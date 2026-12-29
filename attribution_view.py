@@ -164,7 +164,8 @@ def breakdown(reports, currency, workspace, skipped, passive):
                    "included in share prices. Fees are deducted once across the account.")
         if workspace == "fills":
             st.caption("A fill reprices the shares already held. Closing prices revalue the remaining shares. "
-                       "Splits preserve value. Cash income includes recorded dividends and booked interest.")
+                       "Splits preserve value. Cash income includes dividends, interest and unclassified payments. "
+                       "A dividend with a ticker contributes to that holding.")
         else:
             st.caption("Adjusted price moves include the provider's dividend and split adjustments. "
                        "Cash income is modeled interest. Currency moves also include translation of the cash balance.")

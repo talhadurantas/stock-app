@@ -11,7 +11,7 @@ from decimal import Decimal
 import pandas as pd
 
 from statements import FILL_COLUMNS, read_fills
-from transactions import PortfolioError, symbol
+from transactions import PortfolioError, parse_date, symbol
 
 
 AUTO = "Detect automatically"
@@ -31,6 +31,7 @@ ALIASES = {
     "FX": ("Kur", "Döviz Kuru", "Booked FX"),
     "Fee": ("Commission", "Fees", "Komisyon", "İşlem Ücreti", "Masraf"),
     "Amount": ("Tutar", "Nakit Tutar", "Cash Amount"),
+    "ExDate": ("Ex-dividend date", "Temettü hak kullanım tarihi", "Temettü hak kesim tarihi"),
     "ID": ("TradeID", "Execution ID", "İşlem No", "İşlem ID"),
 }
 INVEST = {"Timestamp": "Time", "Action": "Action", "Ticker": "Ticker", "Quantity": "No. of shares",
@@ -43,7 +44,8 @@ ACTIONS = {
     "Buy": ("Alış", "Alım", "Al", "Market buy", "Limit buy"),
     "Sell": ("Satış", "Sat", "Market sell", "Limit sell"),
     "Deposit": ("Para Yatırma", "Yatırma"), "Withdrawal": ("Para Çekme", "Çekim", "Withdraw"),
-    "Dividend": ("Temettü", "Faiz", "Interest"), "Fee": ("Komisyon", "Masraf", "Ücret"),
+    "Dividend": ("Temettü", "Dividend (Ordinary)"), "Interest": ("Faiz", "Interest on cash", "Nakit faizi"),
+    "Fee": ("Komisyon", "Masraf", "Ücret"),
     "Split": ("Bölünme", "Hisse Bölünmesi"),
 }
 
@@ -109,7 +111,8 @@ def column_mapping(headers, profile):
         missing = [label for label in INVEST.values() if normalized(label) not in names]
         if missing:
             raise PortfolioError("Missing Trading 212 columns — " + ", ".join(missing))
-        return {**{k: names[normalized(v)] for k, v in INVEST.items()}, "ID": names.get("id"), "Fee": None}
+        return {**{k: names[normalized(v)] for k, v in INVEST.items()}, "ID": names.get("id"), "Fee": None,
+                "ExDate": names.get("exdate") or names.get("exdividenddate")}
     if profile == IBKR:
         result = {key: names.get(normalized(label)) for key, label in FLEX.items()}
         result["Currency"] = result["Currency"] or names.get("currency")
@@ -192,7 +195,7 @@ def check_flex(row, values, account):
 
 
 def check_invest(row, values, account, action):
-    if action not in ("Buy", "Sell", "Deposit", "Withdrawal", "Dividend"):
+    if action not in ("Buy", "Sell", "Deposit", "Withdrawal", "Dividend", "Interest"):
         raise PortfolioError("Use supported Trading 212 trades and cash movements only.")
     if row["Total currency"].upper() != account:
         raise PortfolioError("Trading 212 totals must match the account currency.")
@@ -201,9 +204,11 @@ def check_invest(row, values, account, action):
                 re.search(r"fee|tax|duty|levy|commission|charge", field) and decimal_value(value)):
             raise PortfolioError("Separate charges and taxes require manual review.")
     total = decimal_value(row["Amount"])
+    if (row["Currency"] and row["Currency"].upper() != account) or decimal_value(values.get("exchangerate") or "1") != 1:
+        raise PortfolioError("Converted Trading 212 entries require manual review.")
     if action in ("Buy", "Sell"):
-        if row["Currency"].upper() != account or decimal_value(values.get("exchangerate") or "1") != 1:
-            raise PortfolioError("Converted Trading 212 trades require manual review.")
+        if not row["Currency"]:
+            raise PortfolioError("Supply the trade currency.")
         gross = abs(decimal_value(row["Quantity"])) * decimal_value(row["Price"])
         if total <= 0 or abs(gross - total) > Decimal("0.005"):
             raise PortfolioError("The trade total differs from quantity × price. Check fees and FX.")
@@ -223,15 +228,24 @@ def activity_record(row, account, zone, comma, flex, action):
             stamp = datetime.strptime(stamp, "%Y%m%d").date().isoformat()
         stamp += " " + clock
     item = {"Timestamp": timestamp(stamp, zone), "Action": action}
+    if row.get("ExDate"):
+        if action != "Dividend":
+            raise PortfolioError("ExDate applies only to cash dividends.")
+        ex_date = row["ExDate"]
+        if re.fullmatch(r"\d{2}[./]\d{2}[./]\d{4}", ex_date):
+            ex_date = datetime.strptime(ex_date.replace("/", "."), "%d.%m.%Y").date().isoformat()
+        item["ExDate"] = parse_date(ex_date).date().isoformat()
     currency = row["Currency"].upper()
     if currency == "TL":
         currency = "TRY"
-    if action in ("Buy", "Sell", "Split"):
+    if action in ("Buy", "Sell", "Split") or (action == "Dividend" and row["Ticker"]):
         ticker = symbol(row["Ticker"])
         if not re.fullmatch(r"[A-Z0-9][A-Z0-9./_-]*", ticker):
             raise PortfolioError("Supply a stock symbol.")
+        item["Ticker"] = ticker
+    if action in ("Buy", "Sell", "Split"):
         qty = decimal_value(row["Quantity"], comma)
-        item.update(Ticker=ticker, Quantity=str(abs(qty) if action == "Sell" else qty))
+        item["Quantity"] = str(abs(qty) if action == "Sell" else qty)
         if action == "Split" and row["Fee"] and decimal_value(row["Fee"], comma):
             raise PortfolioError("Enter split fees as their own Fee row.")
         if action != "Split":
@@ -247,6 +261,8 @@ def activity_record(row, account, zone, comma, flex, action):
             raise PortfolioError("Cash entries must use the account currency.")
         if row["Fee"] and decimal_value(row["Fee"], comma):
             raise PortfolioError("Enter cash fees as their own Fee row.")
+        if action == "Dividend" and row["Quantity"]:
+            item["Quantity"] = str(decimal_value(row["Quantity"], comma))
         amount = decimal_value(row["Amount"], comma)
         item["Amount"] = str(abs(amount) if action in ("Withdrawal", "Fee") else amount)
     return item
@@ -254,7 +270,7 @@ def activity_record(row, account, zone, comma, flex, action):
 
 def write_activity(rows):
     output = io.StringIO(newline="")
-    writer = csv.DictWriter(output, fieldnames=FILL_COLUMNS, lineterminator="\n", extrasaction="ignore")
+    writer = csv.DictWriter(output, fieldnames=[*FILL_COLUMNS, "ExDate"], lineterminator="\n", extrasaction="ignore")
     writer.writeheader()
     previous = 1
     for row in rows:
@@ -342,7 +358,6 @@ def import_broker(data, account, profile, zone, *, comma=None, mapping=None, act
             if flex:
                 check_flex(row, values, account)
             elif profile == T212:
-                action = {"interestoncash": "Dividend", "dividendordinary": "Dividend"}.get(normalized(label), action)
                 check_invest(row, values, account, action)
             item = activity_record(row, account, zone, comma, flex, action)
         except (ValueError, OverflowError, ArithmeticError) as exc:
@@ -355,7 +370,7 @@ def import_broker(data, account, profile, zone, *, comma=None, mapping=None, act
     seen, matches = {}, {}
     for fill in sorted(fills, key=lambda f: f.line):
         signature = (fill.stamp, fill.action, fill.ticker, fill.quantity, fill.price, fill.currency,
-                     fill.fx, fill.fee, fill.amount)
+                     fill.fx, fill.fee, fill.amount, fill.ex_date)
         ident = identifiers[fill.line]
         key = ident or signature
         first, prior = seen.setdefault(key, (fill.line, signature))

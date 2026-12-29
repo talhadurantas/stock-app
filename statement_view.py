@@ -15,6 +15,8 @@ from broker_view import broker_activity, broker_prices
 from currencies import SUPPORTED
 from decision_view import auto_compare, prepare_decisions, rate_text, return_note, show_decisions
 from decisions import statement_breakdown, statement_decisions
+from income import uncertain_income
+from income_view import show_income, show_mismatch
 from insight_view import show_insights
 from insights import build_report, price_context
 from lab_view import show_lab
@@ -27,6 +29,7 @@ from uploads import session_upload
 
 
 EXAMPLE = Path(__file__).parent / "examples" / "statement"
+INCOME = EXAMPLE.parent / "income"
 FILES = {"fills.csv": "Activity CSV", "closes.csv": "Unadjusted closes CSV", "balances.csv": "Closing balances CSV"}
 
 
@@ -75,10 +78,24 @@ def select_demo_trade(key, line):
     st.session_state[key] = [line]
 
 
+def income_example():
+    st.badge("Fictional income · USD · July 2024", color="blue")
+    st.write("You sold two of four DEMO shares on July 8. You received a 2 USD dividend on July 15 and 1.50 USD "
+             "in interest on July 16. Change the ex-date to see what keeping the shares would have earned.")
+    dates = {"July 9": b"2024-07-09", "July 5": b"2024-07-05", "Unknown": b""}
+    choice = st.radio("DEMO ex-dividend date", list(dates), horizontal=True, key="income_date")
+    activity = (INCOME / "fills.csv").read_bytes().replace(b"2024-07-09", dates[choice])
+    files = activity, (EXAMPLE / "closes.csv").read_bytes(), (INCOME / "balances.csv").read_bytes()
+    with st.expander("Download the example statement"):
+        for name, data in zip(FILES, files, strict=True):
+            st.download_button(FILES[name], data, name, "text/csv", key="income_" + name, on_click="ignore")
+    return files
+
+
 def show_statement():
-    source = st.radio("Statement source", ["Synthetic example", "Upload my CSVs", "Broker CSV"],
+    source = st.radio("Statement source", ["Synthetic example", "Upload my CSVs", "Broker CSV", "Income example"],
                       horizontal=True, key="statement_source", persist_state="session")
-    sample = source == "Synthetic example"
+    sample = source in ("Synthetic example", "Income example")
     broker = source == "Broker CSV"
     guided = broker and st.toggle("Try a sample import", key="broker_demo", persist_state="session")
     if not sample and not guided:
@@ -87,16 +104,23 @@ def show_statement():
         with st.expander("CSV templates and conventions"):
             st.write("Activity timestamps include a UTC offset. Enter each fill separately. Use the booked price and actual "
                      "share count, and enter fees in account currency. FX is account currency per unit of quote currency. "
-                     "Deposit, Withdrawal, Dividend and Fee use Amount in account currency. Split uses Quantity as new shares "
-                     "per old share. Enter booked interest as Dividend (cash income).")
+                     "Deposit, Withdrawal, Interest, Dividend and Fee use Amount in account currency. Split uses Quantity "
+                     "as new shares per old share.")
+            st.write("For ordinary cash dividends, use Dividend with the net Amount, payment Timestamp, Ticker and "
+                     "ExDate (YYYY-MM-DD). Quantity can confirm the eligible share count. Leave ExDate blank if unknown. "
+                     "Enter bank interest separately as Interest. Try Income example for downloadable files.")
             st.write("Daily marks use unadjusted closes and UTC dates. Supply an unadjusted close on each day a fill or "
                      "split leaves a position open. Other dates carry the latest supplied mark. For positions carried "
                      "across an FX move, supply the carried native close and that day's FX. The closing balances file "
                      "lists all shares and cash on one date. Both the original and the scenario stop on that date.")
             for column, (name, label) in zip(st.columns(3), FILES.items()):
-                column.download_button(label + " template", (EXAMPLE / name).read_bytes(), name,
+                folder = EXAMPLE if name == "closes.csv" else INCOME
+                column.download_button(label + " template", (folder / name).read_bytes(), name,
                                        "text/csv", key="template_" + name, on_click="ignore")
-    if sample:
+    if source == "Income example":
+        account, opening = "USD", 0.0
+        activity, prices, balances = income_example()
+    elif sample:
         st.badge("Fictional demo  ·  US & Istanbul  ·  July 2024", color="blue")
         account, opening = "USD", 0.0
         activity, prices, balances = [(EXAMPLE / name).read_bytes() for name in FILES]
@@ -148,9 +172,9 @@ def show_statement():
         st.error(str(exc))
         return
     matched = reconcile(original, expected)
+    st.caption("Price basis · Unadjusted closes with separate income and split events")
     notices = st.container()
-    if not matched["Match"].all():
-        notices.warning("The original replay differs from the closing statement. Check the activity table below.")
+    show_mismatch(notices, matched, account)
     choices = {f.line: f for f in fills if f.day <= end and f.action in ("Buy", "Sell")}
     snapshot = (account, opening, end, sha256(activity).digest(), sha256(prices).digest(), sample)
     automatic = auto_compare(len(choices), len(original.daily), len(closes.columns), len(fills))
@@ -169,7 +193,7 @@ def show_statement():
         return f"Line {line} · {fill.stamp:%Y-%m-%d %H:%M} UTC · {fill.action} {fill.quantity:g} {fill.ticker} at {fill.price:g} {fill.currency}"
     st.subheader("What if I skipped a trade?", anchor="skip-trades")
     # Only the built-in demo gets quick picks. Uploading identical rows must not skip any trade.
-    key = skip_key(activity, end, sample)
+    key = "skip_fills_income" if source == "Income example" else skip_key(activity, end, sample)
     if sample:
         selected = st.session_state.get(key, [5])
         with st.grid(columns=3, min_column_width=198, key="demo_picks"):
@@ -186,7 +210,7 @@ def show_statement():
         skipped = st.multiselect("Skip filled trades", list(choices), default=[5] if sample else None,
                                  format_func=label, key=key, persist_state="session")
         st.caption("Skipping a trade also skips its fee. Later trades keep their booked quantities, prices and FX. "
-                   "Cash income stays as recorded. Daily performance adjusts for deposits and withdrawals.")
+                   "Only recorded dividends can follow the shares. Daily performance adjusts for deposits and withdrawals.")
     views = {"Original": original}
     try:
         if skipped:
@@ -196,6 +220,7 @@ def show_statement():
         st.warning(f"What-if scenario: {exc}")
     comparison = st.container()
     estimated = show_price_freshness(views, closes, end, account, notices)
+    incomplete = uncertain_income(original.income, [choices[line] for line in skipped])
     with comparison:
         summary = pd.DataFrame([{"History": name, f"Ending balance ({account})": view.daily.Balance.iloc[-1],
                                  "Ending value per 100": view.daily["Performance per 100"].iloc[-1],
@@ -204,11 +229,11 @@ def show_statement():
         with st.grid(columns=4 if "What-if" in views else 2, min_column_width=193, key="statement_metrics"):
             if "What-if" in views:
                 diff = summary.loc["What-if"] - summary.loc["Original"]
-                st.metric("Estimated change in ending balance" if estimated else "Change in ending balance",
+                st.metric("Estimated change in ending balance" if estimated or incomplete else "Change in ending balance",
                           f"{diff.iloc[0]:+,.2f} {account}", border=True)
                 st.metric("Change in worst drawdown", f"{diff.iloc[2]:+.2f} pp", border=True)
             for name, row in summary.iterrows():
-                qualifier = " (estimate)" if estimated else ""
+                qualifier = " (estimate)" if estimated or (name == "What-if" and incomplete) else ""
                 st.metric(f"{name} balance{qualifier}", f"{row.iloc[0]:,.2f} {account}", border=True)
             if "What-if" not in views:
                 st.metric("Worst drawdown", f"{summary.iloc[0, 2]:.2f}%", border=True)
@@ -218,6 +243,7 @@ def show_statement():
                 change = "deeper" if decline < 0 else "shallower"
                 st.caption(f"The biggest drop from a previous high was {abs(decline):.2f} percentage points {change} "
                            f"in the what-if portfolio ({-summary.iloc[1, 2]:.2f}% versus {-summary.iloc[0, 2]:.2f}%).")
+        show_income(views, account)
         with st.container(border=True):
             replay_anchor()
             measure = st.radio("Chart measure", ["Balance", "Performance per 100"], horizontal=True,
@@ -234,6 +260,9 @@ def show_statement():
                          f"Skipping it changes the ending share count by {row['Share change']:+g}.")
             st.write(f"Change before fees **{detail['Change before fees'].sum():+,.2f} {account}** "
                      f"· Fees saved **{detail['Fees saved'].sum():,.2f} {account}**")
+            if detail["Dividend change"].abs().sum():
+                st.caption(f"The change before fees includes {detail['Dividend change'].sum():+,.2f} {account} "
+                           "from dividends.")
             with st.expander("Breakdown by ticker", expanded=len(skipped) > 1):
                 st.dataframe(detail.round(4), hide_index=True, width="stretch")
                 st.caption("Fill and closing prices use their own FX rates. Share changes include splits. "

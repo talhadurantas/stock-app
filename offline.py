@@ -6,7 +6,7 @@ from dataclasses import dataclass
 import pandas as pd
 
 from market_data import read_price_history
-from projects import FORMAT, read_project, save_project
+from projects import ADJUSTED, FORMAT, UNADJUSTED, VERSION, check_basis, read_project, save_project
 from statements import read_balances, read_closes, read_fills, replay_statement
 from transactions import PortfolioError, parse_log, symbol
 
@@ -18,6 +18,7 @@ PRIVACY = "This file contains readable financial data. Keep it private."
 
 @dataclass
 class LogProject:
+    price_basis = ADJUSTED
     original: pd.DataFrame
     scenario: pd.DataFrame | None
     settings: dict
@@ -28,6 +29,7 @@ class LogProject:
 
 @dataclass
 class StatementProject:
+    price_basis = UNADJUSTED
     account: str
     opening: float
     files: dict
@@ -48,14 +50,14 @@ def save_log_snapshot(original, scenario, settings, charts, result):
     prices = prices.sort_index().loc[:result.returns.end]
     prices = prices.rename_axis(index="Date", columns="Ticker").stack().dropna()
     text = prices.rename("Adjusted close").to_csv(date_format="%Y-%m-%d")
-    return encode({"format": OFFLINE, "version": 1, "workspace": "log",
+    return encode({"format": OFFLINE, "version": VERSION, "workspace": "log", "price_basis": ADJUSTED,
                    "comparison": json.loads(save_project(original, scenario, settings)),
                    "charts": {k: charts[k] for k in CHARTS}, "prices": text,
                    "last_session": result.returns.end.date().isoformat()})
 
 
 def save_statement_snapshot(account, opening, activity, prices, balances, skipped, synthetic):
-    return encode({"format": OFFLINE, "version": 1, "workspace": "statement",
+    return encode({"format": OFFLINE, "version": VERSION, "workspace": "statement", "price_basis": UNADJUSTED,
                    "account": account, "opening": opening, "skipped": skipped, "synthetic": synthetic,
                    "fills.csv": activity.decode("utf-8-sig"), "closes.csv": prices.decode("utf-8-sig"),
                    "balances.csv": balances.decode("utf-8-sig")})
@@ -86,12 +88,14 @@ def open_project(content, *, snapshot_only=False):
             raise PortfolioError("Select a saved Portfolio Visualizer project.")
         if not snapshot_only and obj.get("format") == FORMAT:
             return LogProject(*read_project(content))
-        if obj.get("format") != OFFLINE or type(obj.get("version")) is not int or obj["version"] != 1:
-            raise PortfolioError("Unsupported offline project format or version.")
+        if obj.get("format") != OFFLINE:
+            raise PortfolioError("Unsupported offline project format.")
         if obj["workspace"] == "statement":
+            check_basis(obj, UNADJUSTED)
             return _statement(obj)
         if obj["workspace"] != "log":
             raise PortfolioError("Unknown project workspace.")
+        check_basis(obj, ADJUSTED)
         original, scenario, settings = read_project(encode(obj["comparison"]))
         parse_log(original)
         charts = {k: obj["charts"][k] for k in CHARTS}

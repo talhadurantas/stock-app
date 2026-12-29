@@ -151,12 +151,13 @@ def parse_log(frame: pd.DataFrame, *, skip_rows=(), allow_empty=False) -> list[T
     return trades
 
 
-def csv_rows(data, columns):
+def csv_rows(data, columns, *, optional=()):
     try:
         reader = csv.reader(StringIO(data.decode("utf-8-sig"), newline=""), strict=True)
         header = [s.strip().casefold() for s in next(reader, [])]
         if len(set(header)) != len(header) or any(c.casefold() not in header for c in columns):
             raise PortfolioError("Expected CSV columns: " + ", ".join(columns))
+        columns = [*columns, *(c for c in optional if c.casefold() in header)]
         slots = [header.index(c.casefold()) for c in columns]
         for fields in reader:
             if not any(f.strip() for f in fields):

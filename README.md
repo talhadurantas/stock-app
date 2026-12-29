@@ -5,6 +5,7 @@ Replay a transaction log, change individual decisions in a separate scenario, an
 ## Getting started
 
 - **Try the offline statement demo** opens a fictional US and Istanbul portfolio. Choose a trade to replay without it. The change in balance and the change in the largest drop are shown together. Expand the selection to skip more than one trade.
+- **[Try the income example](https://stock-app-drkienpnjsbecpxcxo3ina.streamlit.app/?demo=income)** to see why the same recorded dividend can change a sale comparison by USD 21 or USD 23. Switch the ex-date or leave it unknown.
 - **Build a portfolio** creates an opening row from the funding date, starting cash and currency. Leave tickers blank for cash, or use comma-separated symbols and optional percentages. The setup uses SPY and zero interest and risk-free rates. Review the settings before running the analysis. Replacing an existing draft requires a checkbox.
 - **Import broker CSV** recognizes supported exports, previews transactions and checks for possible duplicates. Remove personal fields first. [Try a fictional import](https://stock-app-drkienpnjsbecpxcxo3ina.streamlit.app/?demo=import) to practice reviewing a duplicate and supplying a missing price.
 - **Open a saved project** restores a JSON file. You can also select **Transaction log** for the editable example and CSV import, or **Brokerage statement** to work with recorded trades.
@@ -18,7 +19,7 @@ The [public app](https://stock-app-drkienpnjsbecpxcxo3ina.streamlit.app/) opens 
 3. Run a transaction log analysis or open a reconciled brokerage statement. Under **My portfolios**, enter a name and choose **Save a copy**. Each click creates a new version, even with the same name. The app saves the same inputs, prices and what-if choices as **Save offline project**. Unsaved edits stay in the current session.
 4. On another device open the same site, sign in to the same Puter account and unlock your portfolios. Choose a dated copy, select **Open copy** and confirm which workspace it will replace. **Refresh list** picks up new saves from other devices. Deleting a copy affects every device.
 
-The portfolio name and project are encrypted in the browser before upload to the [app directory in your Puter account](https://docs.puter.com/security/). Opening a copy sends its decrypted contents to the Streamlit app for validation and replay. The app does not send the portfolio passphrase or Puter credentials to Python. Use **Sign out and clear** to discard both workspaces in this tab. Close other open tabs and sign out of Puter separately on shared computers.
+The portfolio name and project are encrypted in the browser before upload to the [app directory in your Puter account](https://docs.puter.com/security/). When you open a copy, the browser sends the decrypted project to the Streamlit app for validation and replay in memory. The same app processes guest uploads. The app does not send the portfolio passphrase or Puter credentials to Python. Use **Sign out and clear** to discard both workspaces in this tab. Close other open tabs and sign out of Puter separately on shared computers.
 
 Use the same website address on each device. A local development server has its own library. Cloud copies are limited to 12 MiB each and to the space available in the Puter account. Keep a separate offline backup in a private location. Downloaded JSON files are readable without a passphrase.
 
@@ -43,7 +44,7 @@ Open **Attribution** in either workspace to see how the portfolio earned or lost
 
 In the statement demo, DEMO gained $60 and DEMO.IS gained $10.50. After $3 in fees, the account gained **$67.50 (6.75%)**. Choose **By source** and **Difference** with the July 8 sale skipped. The extra **$21 (2.10 pp)** consists of $20 from share prices and $1 in saved fees.
 
-The transaction log uses adjusted prices, which already reflect the provider's adjustments for dividends and splits. Cash income is modeled interest. A brokerage statement uses recorded fills to revalue shares held just before each trade, then uses unadjusted closing prices on the shares left. Splits preserve value. Cash income includes recorded dividends and booked interest.
+The transaction log uses adjusted prices, which already reflect the provider's adjustments for dividends and splits. Cash income is modeled interest. A brokerage statement uses recorded fills to revalue shares held just before each trade, then uses unadjusted closing prices on the shares left. Splits preserve value. Cash income includes dividends, interest and payments that cannot be classified. A linked dividend contributes to the paying holding.
 
 Deposits and withdrawals change fund units. Each gain or loss uses the units outstanding when it occurred. A chart starting after funding measures changes from its first closing balance and excludes earlier gains and fees. The app checks the money and return totals at every close. A statement mismatch pauses attribution until closing cash and share counts reconcile.
 
@@ -82,7 +83,7 @@ Open **What-If Lab** from the section links in either workspace. Choose an origi
 - **Change size.** Enter a new share count for a booked fill or a percentage for one side and ticker of a modeled order. A sale uses a fraction of the position. Purchases use the original order's budget rules. Other percentages stay fixed. Flat fees stay unchanged in account currency.
 - **Hold instead.** Skip the sale and its fee. A switch or rebalance also skips its linked purchases. Subsequent trades still apply.
 
-Statements keep all other booked cash income and fills fixed. Log experiments recalculate later instructions using the loaded prices. Invalid orders show the conflict. Earlier ending prices are flagged as estimates. Experiments do not change the original, saved scenario, skip selection or Portfolio insights.
+Statements keep other fills and interest fixed. Ordinary dividends follow the [cash income rules](#cash-income-and-eligibility). Log experiments recalculate later instructions using the loaded prices. Invalid orders show the conflict. Earlier ending prices are flagged as estimates. Experiments do not change the original, saved scenario, skip selection or Portfolio insights.
 
 The last five distinct experiments stay in the session for this analysis. **Download experiments** saves the summary as CSV. A new analysis or changed statement starts a fresh history. Project files exclude lab runs.
 
@@ -135,6 +136,8 @@ Reopened logs use **Adjusted-close CSV** with the embedded price history attache
 
 The JSON contains readable financial data. Keep it private. Remove personal fields before uploading any file to the hosted app. The broker converter saves the normalized activity in the project and omits unrelated broker fields. Other statement CSVs are stored as supplied.
 
+New project and comparison files use format version 2. The `price_basis` is `adjusted` for logs and `unadjusted_plus_events` for statements. This keeps separate dividend payments out of adjusted-price replays. An inconsistent basis or a missing version 2 basis stops the import. Version 1 files still open with their original workspace rules. Saving again creates a new file and keeps the same price basis. No prices are converted. The app cannot detect an incorrectly labeled series from its values alone.
+
 ## Import brokerage activity
 
 1. Select **Brokerage statement → Broker CSV**. Enter the account currency and the cash balance immediately before the first activity. Start with an all-cash account.
@@ -146,7 +149,7 @@ The JSON contains readable financial data. Keep it private. Remove personal fiel
 
 Use comma, semicolon or tab separators. Check **Number format** and **Match spreadsheet columns**. The importer suggests a decimal separator only if the numbers are consistent. For an ambiguous value like `1,000`, choose whether it represents one or one thousand. Supply a combined timestamp or separate date and time columns in ISO or day-first format. Map unfamiliar transaction labels explicitly. Each selection applies to every occurrence of that exact label in this file.
 
-Buys and sales need a symbol, quantity, price and currency. Trade fees are positive amounts in account currency. A blank fee means zero. Foreign trades need the booked account currency per unit of quote currency. Deposits, withdrawals, fees and dividends use Amount. Splits use Quantity as the share ratio. Currency codes are USD or TRY, with TL also accepted for TRY.
+Buys and sales need a symbol, quantity, price and currency. Trade fees are positive amounts in account currency. A blank fee means zero. Foreign trades need the booked account currency per unit of quote currency. Deposits, withdrawals, fees, interest and dividends use Amount. The importer treats Faiz as Interest and Temettü as Dividend. For ordinary cash dividends, map the paying symbol and the confirmed ex-dividend date where available. Splits use Quantity as the share ratio. Currency codes are USD or TRY, with TL also accepted for TRY.
 
 Try the [fictional Turkish export](examples/broker/turkish.csv) with USD, zero opening cash, Europe/Istanbul, decimal commas and the [example closes](examples/statement/closes.csv) and [balances](examples/statement/balances.csv). Skipping line 5 adds USD 21. This is a spreadsheet importer. Midas PDF statements need conversion to the supported columns first.
 
@@ -174,11 +177,31 @@ In the [guided example](https://stock-app-drkienpnjsbecpxcxo3ina.streamlit.app/?
 
 Select **Try the offline statement demo** or open the [synthetic example](https://stock-app-drkienpnjsbecpxcxo3ina.streamlit.app/?demo=statement). The included activity, unadjusted closing prices and closing statement are fictional and run locally without a quote download. On July 16 the example holds two US shares, 15 Istanbul shares and USD 679.00 in cash. Skipping the July 8 sale changes the ending balance from USD 1,067.50 to USD 1,088.50.
 
-Under **Brokerage statement → Upload my CSVs**, download the three templates and supply activity from inception or an opening cash balance followed by all activity. A single cash account can hold shares quoted in USD and TRY. Fees are booked in account currency and FX is account currency per unit of quote currency. The activity file accepts timestamped Buy, Sell, Deposit, Withdrawal, Fee, Dividend and Split rows. Split quantity is the new-to-old share ratio. The closes file takes unadjusted prices with the FX for each mark. The balances file contains closing cash and the full list of held share quantities on one date.
+Under **Brokerage statement → Upload my CSVs**, download the three templates and supply activity from inception or an opening cash balance followed by all activity. A single cash account can hold shares quoted in USD and TRY. Fees are booked in account currency and FX is account currency per unit of quote currency. The activity file accepts timestamped Buy, Sell, Deposit, Withdrawal, Fee, Interest, Dividend and Split rows. Split quantity is the new-to-old share ratio. The closes file takes unadjusted prices with the FX for each mark. The balances file contains closing cash and the full list of held share quantities on one date.
 
-The original ledger uses recorded fill quantities, prices, FX and fees. It checks cash within half a cent and fractional shares within 0.00000001. The alternative skips selected fills and their fees. Other quantities, execution prices and booked cash income stay fixed. An unaffordable later fill identifies its CSV line. Deposits and withdrawals are unitized using the latest marks known at the cash flow. Mark dates are UTC. A held position needs a supplied close on each day it trades or splits. During other sessions it can carry its latest converted mark.
+The original ledger uses recorded fill quantities, prices, FX and fees. It checks cash within half a cent and fractional shares within 0.00000001. The alternative skips selected fills and their fees. Other fills, execution prices and interest stay fixed. If the original differs from the statement, the app shows the direction and size of the cash gap and any share differences. Its suggestions are checks, never automatic corrections. An unaffordable later fill identifies its CSV line. Deposits and withdrawals are unitized using the latest marks known at the cash flow. Mark dates are UTC. A held position needs a supplied close on each day it trades or splits. During other sessions it can carry its latest converted mark.
 
 Check **Price freshness** before interpreting the ending balance. Cash and share counts can match even when a price is several days old. **Closing prices by holding** shows the date, age in calendar days and converted price for every position left open in either history. An earlier close triggers a warning and marks the balance comparison as an estimate. The replay CSV identifies carried closes and their dates for each history. On exchange holidays, review the FX rate as well as the share price.
+
+### Cash income and eligibility
+
+Use the [income activity](examples/income/fills.csv), [unadjusted closes](examples/statement/closes.csv) and [closing balances](examples/income/balances.csv) together, or open **Brokerage statement → Income example**. The example uses USD and zero starting cash. The [eligibility and payment dates](https://www.investor.gov/introduction-investing/investing-basics/glossary/ex-dividend-dates-when-are-you-entitled-stock-and) serve different purposes.
+
+- Use **Interest** for a booked cash credit. It stays fixed in every statement replay.
+- For an ordinary **Dividend**, enter the net **Amount** received in account currency, the payment **Timestamp**, the **Ticker** and the confirmed **ExDate** (YYYY-MM-DD). Optional **Quantity** cross-checks the original eligible shares. Use the broker’s recorded cash. The app does not calculate taxes or estimate exchange rates.
+- The original credits the recorded cash once, on payment. A scenario counts shares immediately before the start of the ex-date using the statement’s UTC dates, including earlier trades and splits. Check the dates against the exchange around midnight. The replay multiplies recorded net cash by scenario eligible shares divided by original eligible shares. It credits the result on the original payment date. Neither payment counts as a deposit. The calculation assumes the same net rate per eligible share in both histories.
+- Without a ticker, verified date or positive, consistent original share count, the amount stays fixed and the comparison carries an estimate label. Older exports could label interest as a dividend. A tickerless dividend is shown as unclassified income. Correct the source and reimport to resolve it. Never substitute a payment date for an ex-date.
+- Only documented cash payments are modeled. A sale that eliminated the original payment leaves no evidence of that event in the statement. This model cannot recover those missing payments or model special distributions, reinvestment or different tax treatment.
+
+In the example, two of four shares were sold on July 8. The statement includes a USD 2 dividend paid July 15 and USD 1.50 interest paid July 16. Skipping the sale adds USD 20 from share prices and saves a USD 1 fee. The original ends at USD 1,071 in all three cases.
+
+| Ex-date | Eligible shares, original → held | Dividend, original → held | Holding benefit |
+| --- | --- | --- | --- |
+| July 5 | 4 → 4 | USD 2 → 2 | USD 21 |
+| July 9 | 2 → 4 | USD 2 → 4 | USD 23 |
+| Unknown | Unverified | USD 2 held fixed | USD 21 estimate |
+
+**Payment details** and **Download income CSV** show the inputs and method per payment. **Download statement replay** separates daily dividends, interest and unclassified income. The before-fee amount in **Why the balance changed** already includes any dividend change.
 
 After a full withdrawal, account cash and holdings can both be zero. Performance per 100 retains its last value until another deposit funds the account.
 
@@ -196,7 +219,7 @@ Use **Save and reopen comparisons** to download both editable logs, skipped rows
 
 After running a log or uploading a statement, select **Rank trades** under **Decision impact**. This opens the full table and reuses any comparisons already calculated for Insights. The offline demo opens it automatically. **Inspect a trade** shows what the ending balance, fees and annualized return would have been without it. **Decision analysis CSV** includes the comparisons, currency, drawdown changes and reasons for exclusions.
 
-Each replay skips one original trade and its fee. A log row can cover several orders on different exchanges. The replay removes them together and recalculates later instructions with the same prices, trading calendar and starting cash. A statement replay keeps later fills and cash income fixed, including booked dividends. It applies splits to the remaining shares.
+Each replay skips one original trade and its fee. A log row can cover several orders on different exchanges. The replay removes them together and recalculates later instructions with the same prices, trading calendar and starting cash. A statement replay keeps later fills and interest fixed, applies splits to the remaining shares and recalculates eligible dividends. Missing eligibility keeps affected comparisons out of trade highlights. Trades in unrelated holdings can still qualify.
 
 - **Impact** is the original ending balance minus the balance without the trade. A positive number means the trade helped. **Opportunity cost** is the extra money available if you had skipped it, or zero if skipping did not help. The replays overlap, so adding the impacts can double count the same price move.
 - **Drawdown change if skipped** compares the two worst drawdowns over the displayed period. A negative change means a deeper decline. A trade that needs an earlier ending price in either history is marked as an estimate and stays out of the highlights. An impossible later sale or withdrawal explains why the comparison is unavailable.
@@ -274,4 +297,4 @@ This project runs from `merhaba.py` on the `main` branch. The supporting Python 
 
 The footer shows a build identifier calculated from the app modules, browser components, theme configuration, stylesheet, dependencies file and example CSVs. The browser test waits up to five minutes for that build before verifying the demo. This catches a previous version still serving requests after a merge.
 
-**Monitor deployed portfolio** runs daily at 06:17 UTC and can also be started from GitHub Actions. It checks the build, example reconciliation, USD 21 impact, fee attribution, all four risk views, all three behavior views, drawdown, ranking and offline project controls without contacting Yahoo Finance. A failed check appears in Actions. To run it locally with Chrome and Playwright installed, use `PYTHONPATH=. python tests/smoke_release.py --monitor`. Set `PORTFOLIO_APP_URL` to point to a local server instead of the public site.
+**Monitor deployed portfolio** runs daily at 06:17 UTC and can also be started from GitHub Actions. It checks the build, broker imports, the income example on desktop and mobile, example reconciliation, USD 21 impact, fee attribution, all four risk views, all three behavior views, drawdown, ranking and offline project controls without contacting Yahoo Finance. A failed check appears in Actions. To run it locally with Chrome and Playwright installed, use `PYTHONPATH=. python tests/smoke_release.py --monitor`. Set `PORTFOLIO_APP_URL` to point to a local server instead of the public site.

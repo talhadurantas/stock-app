@@ -65,7 +65,7 @@ class LibraryBridge(unittest.TestCase):
         state = state_for("open", snapshot=PROJECT.decode())
         handle_event(state, restore)
         self.assertEqual(state["library_result"], "opened")
-        for body in (b"{}", b'{"format":"portfolio-visualizer-comparison"}', PROJECT.replace(b'"version":1', b'"version":2')):
+        for body in (b"{}", b'{"format":"portfolio-visualizer-comparison"}', PROJECT.replace(b'"version":2', b'"version":999')):
             with self.assertRaises(PortfolioError):
                 open_project(body, snapshot_only=True)
 

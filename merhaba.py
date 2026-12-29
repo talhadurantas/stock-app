@@ -264,7 +264,9 @@ def main():
     state = st.session_state
     if "workspace" not in state:
         demo = st.query_params.get("demo")
-        state.workspace = "Brokerage statement" if demo in ("statement", "import") else "Home"
+        state.workspace = "Brokerage statement" if demo in ("statement", "import", "income") else "Home"
+        if demo == "income":
+            state.statement_source = "Income example"
         if demo == "import":
             state.statement_source = "Broker CSV"
             state.broker_demo = True
@@ -374,7 +376,7 @@ def transaction_workspace(jump):
                      "using 252 sessions per year. Prices and the benchmark use the last available USD/TRY close "
                      "on or before each valuation date when conversion is needed. Trades use fractional positions. "
                      "Fees are charged as entered. Deposits and withdrawals change the account balance at the execution close.")
-    st.caption(f"Benchmark {bench} · {source} · Report in {report} · Cash interest {rate:g}% · Risk-free rate {hurdle:g}%")
+    st.caption(f"Benchmark {bench} · {source} · Adjusted closes · Report in {report} · Cash interest {rate:g}% · Risk-free rate {hurdle:g}%")
     edited = editor()
     alternate = scenario_editor(edited)
     settings = dict(start_date=start, end_date=end, benchmark=bench, cash_rate=rate, starting_cash=initial_cash,

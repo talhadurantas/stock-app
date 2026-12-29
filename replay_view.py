@@ -68,6 +68,9 @@ def statement_events(fills, end, currency):
             title = f"{fill.action} {fill.quantity:g} {fill.ticker} at {fill.price:g} {fill.currency}"
         elif fill.action == "Split":
             title = f"{fill.ticker} split × {fill.quantity:g}"
+        elif fill.action == "Dividend":
+            name = f"{fill.ticker} dividend" if fill.ticker else "Unclassified income"
+            title = f"{name} · booked {fill.amount:,.2f} {currency}"
         else:
             title = f"{fill.action} {fill.amount:,.2f} {currency}"
         detail = f"{fill.stamp:%H:%M} UTC"

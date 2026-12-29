@@ -63,7 +63,8 @@ def show_decisions(currency, key, analysis):
         st.caption("The replay includes earlier rows that set up your holdings. It recalculates later orders "
                    "using the same prices and funding. Drawdowns cover the selected chart window.")
     else:
-        st.caption("Later fills and booked cash income stay fixed. The ranking is independent of your selected skips.")
+        st.caption("Later fills and interest stay fixed. Eligible dividends follow the shares held before each ex-date. "
+                   "The ranking is independent of your selected skips.")
 
     if not analysis.expanded:
         st.button("Rank trades", key="rank_" + key, on_click=expand_ranking, args=(key,))
@@ -93,7 +94,7 @@ def show_decisions(currency, key, analysis):
         formats = {col: st.column_config.NumberColumn(names.get(col, col), format="%.2f") for col in columns[4:]}
         st.dataframe(available[columns], column_config=formats, hide_index=True, width="stretch")
         st.caption(f"Amounts in {currency}. A negative drawdown change means a deeper loss if skipped. "
-                   "Estimates use earlier closing prices and are excluded from the highlights.")
+                   "Estimates can reflect earlier prices or incomplete income records. They are excluded from highlights.")
         with st.expander("Inspect a trade"):
             choices = available.set_index(reference)
             selected = st.selectbox(f"{reference} to inspect", choices.index.tolist(), index=default_index,
