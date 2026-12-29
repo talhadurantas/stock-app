@@ -315,16 +315,24 @@ def check_player(frame, page):
     print("Playback, holdings, markers, invalid trade and independent preview passed.", flush=True)
 
 
-def check_lab(frame, page):
+def run_experiment(frame):
+    # Switching experiments can briefly leave both the old and the new button in the fragment.
     run = frame.get_by_role("button", name="Run experiment")
+    wait_for_render(frame)
+    expect(run).to_have_count(1, timeout=15_000)
+    expect(run).to_be_enabled()
+    run.click()
+
+
+def check_lab(frame, page):
     result = frame.get_by_role("region", name="Experiment result")
     history = frame.get_by_role("region", name="Recent experiments")
-    run.click()
+    run_experiment(frame)
     expect(result).to_contain_text("-12.00 USD", timeout=15_000)
     expect(result).to_contain_text("2.30% vs 2.27%")
     frame.get_by_text("Change size", exact=True).click()
     expect(frame.get_by_role("spinbutton", name="New share count")).to_be_visible()
-    run.click()
+    run_experiment(frame)
     expect(result).to_contain_text("+10.00 USD", timeout=15_000)
     expect(history).to_contain_text("1,055.50")
     expect(history).to_contain_text("1,077.50")
@@ -335,7 +343,7 @@ def check_lab(frame, page):
             assert section.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
         frame.get_by_text("Hold instead", exact=True).click()
         expect(frame.get_by_text(re.compile("^Keep the shares by skipping"))).to_be_visible()
-        run.click()
+        run_experiment(frame)
         expect(result).to_contain_text("+21.00 USD", timeout=15_000)
         expect(result).to_contain_text("4.75% vs 2.27%")
     finally:
@@ -605,7 +613,7 @@ def main():
         expect(behavior).to_contain_text("Sale versus entry")
         frame.get_by_text("Hold instead", exact=True).click()
         expect(frame.get_by_text(re.compile("^Keep the position by skipping"))).to_be_visible()
-        frame.get_by_role("button", name="Run experiment").click()
+        run_experiment(frame)
         experiment = frame.get_by_role("region", name="Experiment result")
         expect(experiment).to_contain_text("Row 2 · Hold instead", timeout=30_000)
         expect(frame.get_by_text(re.compile("^Scenario minus original:"))).to_have_text(tech)
