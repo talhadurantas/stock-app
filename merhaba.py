@@ -262,7 +262,12 @@ def project_controls(original=None, alternate=None, settings=None):
 
 def main():
     state = st.session_state
-    state.setdefault("workspace", "Brokerage statement" if st.query_params.get("demo") == "statement" else "Home")
+    if "workspace" not in state:
+        demo = st.query_params.get("demo")
+        state.workspace = "Brokerage statement" if demo in ("statement", "import") else "Home"
+        if demo == "import":
+            state.statement_source = "Broker CSV"
+            state.broker_demo = True
     workspace = navigation()
     library = st.container()
     project = None

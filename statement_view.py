@@ -11,7 +11,7 @@ from analytics import drawdown
 from appearance import loading, replay_anchor
 from attribution_view import reports_for, show_attribution
 from behavior_view import show_behavior
-from broker_view import broker_activity
+from broker_view import broker_activity, broker_prices
 from currencies import SUPPORTED
 from decision_view import auto_compare, prepare_decisions, rate_text, return_note, show_decisions
 from decisions import statement_breakdown, statement_decisions
@@ -79,7 +79,9 @@ def show_statement():
     source = st.radio("Statement source", ["Synthetic example", "Upload my CSVs", "Broker CSV"],
                       horizontal=True, key="statement_source", persist_state="session")
     sample = source == "Synthetic example"
-    if not sample:
+    broker = source == "Broker CSV"
+    guided = broker and st.toggle("Try a sample import", key="broker_demo", persist_state="session")
+    if not sample and not guided:
         st.header("Import a statement")
         st.caption("1. Check your account currency.  2. Add trades and prices.  3. Verify closing balances.")
         with st.expander("CSV templates and conventions"):
@@ -98,6 +100,14 @@ def show_statement():
         st.badge("Fictional demo  ·  US & Istanbul  ·  July 2024", color="blue")
         account, opening = "USD", 0.0
         activity, prices, balances = [(EXAMPLE / name).read_bytes() for name in FILES]
+    elif guided:
+        account, opening = "USD", 0.0
+        activity = broker_activity(account, guided=True)
+        if activity is None:
+            return
+        balances = (EXAMPLE / "balances.csv").read_bytes()
+        prices = b"".join(row for row in (EXAMPLE / "closes.csv").read_bytes().splitlines(keepends=True)
+                          if not row.startswith(b"2024-07-08,DEMO,"))
     else:
         account = st.selectbox("Statement account currency", SUPPORTED, key="statement_currency", persist_state="session")
         opening = st.number_input("Cash before the first activity", min_value=0.0,
@@ -105,21 +115,28 @@ def show_statement():
         st.caption("Start with an all-cash account or include activity from inception. Supply a single cash "
                    "balance and the FX actually booked for foreign trades.")
         version = st.session_state.get("statement_version", 0)
-        broker = source == "Broker CSV"
         if broker:
             activity = broker_activity(account)
-            st.caption("Supply the unadjusted closing prices and an independent closing statement using the templates above.")
+            st.subheader("Prices and closing balances")
+            st.caption("Add your closing balances. Upload unadjusted prices or enter missing closes below.")
         else:
             file = session_upload(FILES["fills.csv"], statement_key("fills.csv", version))
             activity = file.getvalue() if file is not None else None
         uploads = [session_upload(FILES[name], statement_key(name, version)) for name in ("closes.csv", "balances.csv")]
-        if activity is None or any(file is None for file in uploads):
-            st.session_state.pop("ranking_fills", None)
-            st.info("Upload activity, daily closes and closing balances to check the original account.")
+        prices, balances = [file.getvalue() if file is not None else None for file in uploads]
+    if broker and activity is not None:
+        try:
+            prices = broker_prices(activity, account, prices, balances, guided=guided)
+        except PortfolioError as exc:
+            st.error(str(exc))
             return
-        prices, balances = [file.getvalue() for file in uploads]
-    synthetic = sample or activity == st.session_state.get("statement_example")
-    if synthetic and not sample:
+    if activity is None or prices is None or balances is None:
+        st.session_state.pop("ranking_fills", None)
+        if not broker:
+            st.info("Upload activity, daily closes and closing balances to check the original account.")
+        return
+    synthetic = sample or guided or activity == st.session_state.get("statement_example")
+    if synthetic and not sample and not guided:
         st.info("This saved project uses fictional activity from the offline example.")
     try:
         with loading("Matching activity to closing prices…"):

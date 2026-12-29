@@ -5,6 +5,7 @@ import re
 import sys
 import time
 from datetime import date
+from pathlib import Path
 from urllib.parse import urlparse
 
 from playwright.sync_api import expect, sync_playwright
@@ -314,16 +315,24 @@ def check_player(frame, page):
     print("Playback, holdings, markers, invalid trade and independent preview passed.", flush=True)
 
 
-def check_lab(frame, page):
+def run_experiment(frame):
+    # Switching experiments can briefly leave both the old and the new button in the fragment.
     run = frame.get_by_role("button", name="Run experiment")
+    wait_for_render(frame)
+    expect(run).to_have_count(1, timeout=15_000)
+    expect(run).to_be_enabled()
+    run.click()
+
+
+def check_lab(frame, page):
     result = frame.get_by_role("region", name="Experiment result")
     history = frame.get_by_role("region", name="Recent experiments")
-    run.click()
+    run_experiment(frame)
     expect(result).to_contain_text("-12.00 USD", timeout=15_000)
     expect(result).to_contain_text("2.30% vs 2.27%")
     frame.get_by_text("Change size", exact=True).click()
     expect(frame.get_by_role("spinbutton", name="New share count")).to_be_visible()
-    run.click()
+    run_experiment(frame)
     expect(result).to_contain_text("+10.00 USD", timeout=15_000)
     expect(history).to_contain_text("1,055.50")
     expect(history).to_contain_text("1,077.50")
@@ -334,7 +343,7 @@ def check_lab(frame, page):
             assert section.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
         frame.get_by_text("Hold instead", exact=True).click()
         expect(frame.get_by_text(re.compile("^Keep the shares by skipping"))).to_be_visible()
-        run.click()
+        run_experiment(frame)
         expect(result).to_contain_text("+21.00 USD", timeout=15_000)
         expect(result).to_contain_text("4.75% vs 2.27%")
     finally:
@@ -439,6 +448,43 @@ def check_test_storage(context):
     print("Two-session encrypted saves, locked library, both offline restores, deletion and sign-out passed.", flush=True)
 
 
+def check_imports(page):
+    """Use fictional data only, from upload to a reconciled statement on a phone."""
+    frame = live_frame(page)
+    frame.get_by_role("button", name="Import broker CSV").click()
+    field = frame.locator('[data-testid="stFileUploader"]').filter(has_text="Broker activity CSV")
+    expect(field).to_be_visible()
+    profile = frame.get_by_role("region", name="Detected format")
+    for filename, name in (("flex.csv", "Interactive Brokers Flex"), ("trading212.csv", "Trading 212 Invest")):
+        wait_for_render(frame)
+        field.locator("input[type=file]").set_input_files(str(Path(__file__).parents[1] / "examples" / "broker" / filename))
+        expect(profile).to_contain_text(name, timeout=15_000)
+        expect(frame.get_by_role("button", name="Download converted activity")).to_be_visible()
+    wait_for_render(frame)
+    frame.get_by_text("Try a sample import", exact=True).click()
+    expect(profile).to_contain_text("Spreadsheet")
+    expect(frame.get_by_text("Repeated execution IDs", exact=True)).to_be_visible()
+    expect(frame.get_by_role("button", name="Download converted activity")).to_have_count(0)
+    page.set_viewport_size({"width": 320, "height": 844})
+    assert profile.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+    frame.get_by_text("Exclude repeated line 7", exact=True).click()
+    expect(frame.get_by_text("Excluded source lines · 7", exact=True)).to_be_visible()
+    frame.get_by_text("Use this activity for the replay", exact=True).click()
+    expect(frame.get_by_text("3 of 4 required closes supplied", exact=True)).to_be_visible()
+    expect(frame.get_by_role("button", name="Download price worksheet")).to_be_visible()
+    price = frame.get_by_role("spinbutton", name="DEMO · 2024-07-08 · Close (USD)")
+    price.fill("111")
+    price.press("Enter")
+    expect(price).to_have_value(re.compile(r"^111(\.0+)?$"))
+    wait_for_render(frame)
+    frame.get_by_role("button", name="Apply entered prices").click()
+    expect(frame.get_by_text("4 of 4 required closes supplied", exact=True)).to_be_visible(timeout=20_000)
+    expect(frame.get_by_role("button", name="Download completed closes")).to_be_visible()
+    expect(frame.get_by_text("Original cash and all share quantities match the closing statement.")).to_be_visible()
+    expect(frame.get_by_role("button", name="Save offline project")).to_be_visible()
+    print("Flex and Trading 212 detection, duplicate review, missing price repair and statement reconciliation passed.", flush=True)
+
+
 def main():
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(channel="chrome", executable_path=os.getenv("PORTFOLIO_BROWSER_EXECUTABLE"))
@@ -449,6 +495,11 @@ def main():
         expect(frame.get_by_text("Open a saved project", exact=True)).to_be_visible()
         expect(frame.locator("canvas.marks, svg.marks").first).to_be_visible(timeout=20_000)
         check_login(frame, page)
+        imports = browser.new_page(viewport={"width": 1440, "height": 1050})
+        try:
+            check_imports(imports)
+        finally:
+            imports.close()
         if urlparse(APP_URL).hostname in ("localhost", "127.0.0.1") and "--monitor" not in sys.argv:
             # A context created by browser.new_page() is restricted to its one tab.
             storage_context = browser.new_context(viewport={"width": 1440, "height": 1050})
@@ -562,7 +613,7 @@ def main():
         expect(behavior).to_contain_text("Sale versus entry")
         frame.get_by_text("Hold instead", exact=True).click()
         expect(frame.get_by_text(re.compile("^Keep the position by skipping"))).to_be_visible()
-        frame.get_by_role("button", name="Run experiment").click()
+        run_experiment(frame)
         experiment = frame.get_by_role("region", name="Experiment result")
         expect(experiment).to_contain_text("Row 2 · Hold instead", timeout=30_000)
         expect(frame.get_by_text(re.compile("^Scenario minus original:"))).to_have_text(tech)

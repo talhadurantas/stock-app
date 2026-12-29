@@ -1,0 +1,4 @@
+Action,Time,ISIN,Ticker,Name,No. of shares,Price / share,Currency (Price / share),Exchange rate,Total,Currency (Total),Currency conversion fee,ID
+Deposit,2024-07-02 09:00:00,,,,,,,,1000.00,USD,,D1
+Market buy,2024-07-02 15:40:00,,DEMO,Demo Inc,4,100.00,USD,1,400.00,USD,0,T1
+Limit sell,2024-07-08 12:35:00,,DEMO,Demo Inc,2,110.00,USD,1,220.00,USD,0,T2
