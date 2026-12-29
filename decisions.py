@@ -6,6 +6,7 @@ from math import fsum
 import pandas as pd
 
 from analytics import drawdown
+from income import income_note, uncertain_income
 from portfolio import replay
 from statements import replay_timeline, statement_timeline
 from transactions import CASH_ACTIONS, PortfolioError
@@ -33,12 +34,13 @@ def statement_breakdown(fills, skipped, closes, original, alternative):
         price = closes.at[date, ticker] if date is not None else None
         # Skipping a buy frees cash. Skipping a sale gives up the proceeds.
         cash = fsum((1 if f.action == "Buy" else -1) * f.quantity * f.price * f.fx for f in trades)
-        move = cash + (shares * price if shares else 0)
+        dividends = fsum(p.change for p in alternative.income.values() if p.ticker == ticker)
+        move = cash + (shares * price if shares else 0) + dividends
         fees = fsum(f.fee for f in trades)
         rows.append({"Ticker": ticker, "Lines": ", ".join(str(f.line) for f in trades),
                      "Share change": shares,
                      "Fill price": trades[0].price * trades[0].fx if len(trades) == 1 else None,
-                     "Closing price": price, "Change before fees": move, "Fees saved": fees,
+                     "Closing price": price, "Dividend change": dividends, "Change before fees": move, "Fees saved": fees,
                      "Ending balance change": move + fees})
     return pd.DataFrame(rows)
 
@@ -69,7 +71,7 @@ def _ranked(rows):
 
 
 def statement_decisions(fills, closes, opening_cash, original):
-    """Remove one fill and its fee. Later fills, FX and cash income stay as recorded."""
+    """Remove one fill and its fee. Recalculate eligible dividends at the original net rate."""
     end = original.returns.end
     timeline = statement_timeline(fills, closes, end)
     worst = drawdown(original.daily["Performance per 100"], 100)[0].min()
@@ -80,13 +82,17 @@ def statement_decisions(fills, closes, opening_cash, original):
         row = {"Line": fill.line, "Date": fill.day.date(),
                "Trade": f"{fill.action} {fill.quantity:g} {fill.ticker} at {fill.price:g} {fill.currency}"}
         try:
-            other = replay_timeline(timeline, opening_cash, skipped=(fill.line,))
+            other = replay_timeline(timeline, opening_cash, skipped=(fill.line,), recorded_income=original.income)
         except PortfolioError as exc:
             row.update(Status="Unavailable", Notes=str(exc))
         else:
             dates = original.last_close_dates | other.last_close_dates
             carried = {t: d for t, d in dates.items() if d < end}
-            row.update(_result(original.returns, other.returns, worst, other.daily["Performance per 100"], carried))
+            row.update(_result(original.returns, other.returns, worst, other.daily["Performance per 100"], carried,
+                               income_note(other.income)))
+            row["Dividend change if skipped"] = fsum(p.change for p in other.income.values())
+            if uncertain_income(other.income, [fill]):
+                row["Status"] = "Estimate"
         rows.append(row)
     return _ranked(rows)
 

@@ -7,6 +7,7 @@ import pandas as pd
 
 from analytics import drawdown
 from decisions import decision_orders, executed_orders, prior_closes
+from income import income_note
 from portfolio import replay
 from statements import replay_timeline, statement_timeline
 from transactions import PortfolioError
@@ -129,8 +130,8 @@ def statement_trial(original, fills, closes, opening, currency, edit):
         if edit.kind == "move" and day == edit.date:
             events.append(updated)
         timeline.append((day, events, quotes))
-    result = replay_timeline(timeline, opening)
-    return trial(result, change, execution)
+    result = replay_timeline(timeline, opening, recorded_income=original.income)
+    return trial(result, change, execution, notes=income_note(result.income))
 
 
 def eligible_orders(original):

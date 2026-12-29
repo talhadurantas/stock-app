@@ -164,8 +164,8 @@ class StatementEffects:
                 self.add("Fees", FEES, -fill.fee, units)
         elif fill.action == "Fee":
             self.add("Fees", FEES, -fill.amount, units)
-        elif fill.action == "Dividend":
-            self.add("Cash", INCOME, fill.amount, units)
+        elif fill.action in ("Dividend", "Interest"):
+            self.add(fill.ticker or "Cash", INCOME, fill.amount, units)
 
     def close(self, holdings, marks, observed, units):
         # Split events already changed the previous per-share mark and quantity

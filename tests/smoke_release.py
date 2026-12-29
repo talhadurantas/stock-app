@@ -485,6 +485,33 @@ def check_imports(page):
     print("Flex and Trading 212 detection, duplicate review, missing price repair and statement reconciliation passed.", flush=True)
 
 
+def check_income(page):
+    """The same payment can have different effects depending on dividend eligibility."""
+    frame = live_frame(page)
+    frame.get_by_role("button", name="Try the offline statement demo").click()
+    expect(frame.get_by_text("Original cash and all share quantities match the closing statement.")).to_be_visible()
+    wait_for_render(frame)
+    select_radio(frame, "Income example")
+    card = frame.get_by_role("region", name="Statement income")
+    expect_report(card, "2 → 4 eligible shares")
+    expect_report(card, "+2.00 USD")
+    expect_report(card, "1.50 USD")
+    expect(frame.get_by_text("+23.00 USD", exact=True)).to_be_visible()
+    wait_for_render(frame)
+    page.set_viewport_size({"width": 320, "height": 844})
+    select_radio(frame, "July 5")
+    expect_report(card, "4 → 4 eligible shares")
+    expect_report(card, "+0.00 USD")
+    expect(frame.get_by_text("+21.00 USD", exact=True)).to_be_visible()
+    wait_for_render(frame)
+    assert card.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+    select_radio(frame, "Unknown")
+    expect(frame.get_by_text(re.compile("^Line 7 · Missing ex-date"))).to_be_visible()
+    expect(frame.get_by_role("button", name="Download income CSV")).to_be_visible()
+    expect(frame.get_by_text("Estimated change in ending balance", exact=True)).to_be_visible()
+    print("Income example passed. July 9 +23 USD, July 5 +21 USD, unknown ex-date flagged on mobile.", flush=True)
+
+
 def main():
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(channel="chrome", executable_path=os.getenv("PORTFOLIO_BROWSER_EXECUTABLE"))
@@ -500,6 +527,11 @@ def main():
             check_imports(imports)
         finally:
             imports.close()
+        income = browser.new_page(viewport={"width": 1440, "height": 1050})
+        try:
+            check_income(income)
+        finally:
+            income.close()
         if urlparse(APP_URL).hostname in ("localhost", "127.0.0.1") and "--monitor" not in sys.argv:
             # A context created by browser.new_page() is restricted to its one tab.
             storage_context = browser.new_context(viewport={"width": 1440, "height": 1050})

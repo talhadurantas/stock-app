@@ -81,7 +81,7 @@ def controls(original, currency, prefix, statement):
         when = st.selectbox("New closing date", list(available), index=available.get_loc(nearest),
                             format_func=price_label, key=key + "_" + action)
         st.caption("Only supplied closes are available. The order uses that day's price and FX after recorded activity. "
-                   "Share counts adjust for splits. The flat fee, later fills and cash income stay as booked.")
+                   "Share counts adjust for splits. Later fills and flat fees stay fixed. Eligible dividends follow the shares.")
     else:
         requested = st.date_input("New order date", value=nearest.date(), min_value=available[0].date(),
                                   max_value=available[-1].date(), key=key + "_" + action)

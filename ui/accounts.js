@@ -171,7 +171,7 @@ export default function render({parentElement, data, setTriggerValue}) {
   };
   el("open").onclick = () => {
     const item = state.vault.items.find(t => t.path === state.selected);
-    confirm("Open “" + item.name + "”? This sends the unlocked project to this app for replay and replaces your " +
+    confirm("Open “" + item.name + "”? Your browser sends the decrypted project to Streamlit for analysis in memory. This replaces your " +
       (item.kind === "log" ? "transaction log." : "brokerage statement."), "Open portfolio", () =>
       run("Verifying saved copy…", async () => {
         const snapshot = await state.vault.open(item.path);

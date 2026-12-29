@@ -39,6 +39,8 @@ def setup_spreadsheet(headers, rows, digest):
             suggested[k] for k in ("Timestamp", "Action"))):
         st.caption("Map Timestamp to the full timestamp or date. Add Time only for a separate time column. "
                    "Use Amount for cash and FX for account currency per unit of quote currency.")
+        st.caption("For ordinary dividends, map the payment timestamp, ticker and net amount. Map ExDate only to "
+                   "a confirmed ex-dividend date. Leave it unused if unknown. Interest is a separate transaction type.")
         if conflicts:
             st.warning("Several columns match " + ", ".join(conflicts) + ". Choose which to use.")
         mapping = {}
@@ -161,6 +163,9 @@ def broker_activity(account, guided=False):
         st.error(str(exc))
         return None
     frame = pd.DataFrame(result.rows)
+    if frame.Action.isin(["Interest", "Dividend"]).any():
+        st.caption("Income uses net cash in account currency. Confirm the ex-date and any eligible share count "
+                   "on dividend rows. Missing eligibility keeps the payment fixed in what-if comparisons.")
     st.markdown(f"**Preview** · {len(frame):,} activity rows · times in UTC")
     st.caption("  ·  ".join(f"{action} × {n}" for action, n in frame.Action.value_counts(sort=False).items()))
     st.dataframe(frame, hide_index=True, width="stretch")

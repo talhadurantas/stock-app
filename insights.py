@@ -96,7 +96,7 @@ def trade_insight(table, depth, currency, blocked, price_note=None):
                 "We compare each omission separately and never add the effects together.")
     evidence = [("Comparison coverage", coverage)]
     if ranked.empty:
-        return Insight(title, "No reliable comparison", "All replays needed earlier prices or could not be completed."), evidence
+        return Insight(title, "No reliable comparison", "All replays needed estimates or could not be completed."), evidence
 
     # Select the largest absolute change, not the first row in the signed ranking.
     impacts = ranked.Impact.abs()
@@ -134,7 +134,7 @@ def trade_insight(table, depth, currency, blocked, price_note=None):
                      f"Change before direct fees {number(item['Before fees if skipped'])} {currency}, "
                      f"fees saved {number(item['Fees saved if skipped'])} {currency}. "
                      f"Change in the size of the worst drop {number(change)} percentage points."))
-    logic = ("The replay keeps later fills, currency conversions and cash income as booked."
+    logic = ("Later fills, currency conversions and interest stay as booked. Eligible dividends follow the shares."
              if field == "Line" else
              "The replay removes all legs of the instruction and recalculates later orders using the same prices.")
     evidence.append(("Replay rules", f"{logic} {item.Notes}".strip()))

@@ -642,3 +642,30 @@
     .pv-import { grid-template-columns: repeat(2,minmax(0,1fr)); }
     .pv-import > div:first-child { grid-column: 1 / -1; }
 }
+
+.pv-income {
+    padding: 1rem 1.15rem;
+    border: 1px solid color-mix(in srgb, #319980 32%, transparent);
+    border-radius: .85rem;
+    background: linear-gradient(112deg, #31998012, #5689ef06);
+    overflow-wrap: anywhere;
+}
+.pv-income h3 { font-size: 1.08rem; padding: 0; margin: 0 0 .75rem; }
+.pv-income-totals {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
+    gap: .75rem;
+    font-size: .86rem;
+}
+.pv-income strong {
+    display: block;
+    font-size: 1.15rem;
+    letter-spacing: -.025em;
+    font-variant-numeric: tabular-nums;
+}
+.pv-income p {
+    margin: .9rem 0 0;
+    padding-top: .7rem;
+    border-top: 1px solid color-mix(in srgb, currentColor 13%, transparent);
+    font-size: .91rem;
+}

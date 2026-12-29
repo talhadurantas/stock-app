@@ -12,8 +12,23 @@ from transactions import LOG_COLUMNS, PortfolioError, cell, symbol
 
 SKIP = "Skip"
 FORMAT = "portfolio-visualizer-comparison"
+VERSION = 2
+ADJUSTED = "adjusted"
+UNADJUSTED = "unadjusted_plus_events"
 SETTING_KEYS = ("start_date", "end_date", "benchmark", "cash_rate", "starting_cash",
                 "account_currency", "report_currency", "currency_overrides")
+
+
+def check_basis(payload, expected):
+    """V1 designated the basis by workspace. Never convert prices on import."""
+    version = payload.get("version")
+    if type(version) is not int or version not in (1, VERSION):
+        raise PortfolioError("Unsupported project version.")
+    if version == 1 and "price_basis" not in payload:
+        return
+    if payload.get("price_basis") != expected:
+        raise PortfolioError("Missing or conflicting price basis. Logs use adjusted closes. "
+                             "Statements use unadjusted closes and separate cash and split events.")
 
 
 def duplicate_log(frame):
@@ -42,7 +57,8 @@ def save_project(original, scenario, settings):
         cfg["risk_free_rate"] = settings["risk_free_rate"]
     cfg["start_date"] = cfg["start_date"].isoformat()
     cfg["end_date"] = cfg["end_date"].isoformat()
-    payload = {"format": FORMAT, "version": 1, "settings": cfg, "original": _records(original, False),
+    payload = {"format": FORMAT, "version": VERSION, "price_basis": ADJUSTED,
+               "settings": cfg, "original": _records(original, False),
                "scenario": None if scenario is None else _records(scenario, True)}
     return json.dumps(payload, ensure_ascii=False, indent=2, allow_nan=False).encode("utf-8")
 
@@ -64,8 +80,9 @@ def _frame(records, scenario=False):
 def read_project(data):
     try:
         saved = json.loads(data.decode("utf-8-sig"))
-        if not isinstance(saved, dict) or saved.get("format") != FORMAT or saved.get("version") != 1:
-            raise PortfolioError("Choose a Portfolio Visualizer comparison file (version 1).")
+        if not isinstance(saved, dict) or saved.get("format") != FORMAT:
+            raise PortfolioError("Choose a Portfolio Visualizer comparison file.")
+        check_basis(saved, ADJUSTED)
         settings = {key: saved["settings"][key] for key in SETTING_KEYS}
         if "price_source" in saved["settings"]:
             if saved["settings"]["price_source"] not in ("Yahoo Finance", "Adjusted-close CSV"):
