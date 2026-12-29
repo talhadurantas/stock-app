@@ -623,3 +623,22 @@
     .st-key-behavior_panel [role="radiogroup"] label { width: 100%; justify-content: center; padding: .3rem; }
     .st-key-behavior_panel [role="radiogroup"] label p { text-align: center; font-size: .78rem; }
 }
+
+/* Keep the recognized statement and its totals visible above the import controls. */
+.pv-import {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr));
+    gap: .8rem;
+    padding: .9rem 1.15rem;
+    border: 1px solid color-mix(in srgb, #4f8eef 30%, transparent);
+    border-radius: .85rem;
+    background: linear-gradient(115deg, #4d83ea12, #6784e706);
+    overflow-wrap: anywhere;
+}
+.pv-import strong { display: block; font-variant-numeric: tabular-nums; }
+.pv-import small { opacity: .82; font-size: .86rem; }
+.st-key-broker_history { border-color: color-mix(in srgb, #5182d9 36%, transparent); }
+@media (max-width: 510px) {
+    .pv-import { grid-template-columns: repeat(2,minmax(0,1fr)); }
+    .pv-import > div:first-child { grid-column: 1 / -1; }
+}

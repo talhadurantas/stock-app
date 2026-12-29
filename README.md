@@ -6,7 +6,7 @@ Replay a transaction log, change individual decisions in a separate scenario, an
 
 - **Try the offline statement demo** opens a fictional US and Istanbul portfolio. Choose a trade to replay without it. The change in balance and the change in the largest drop are shown together. Expand the selection to skip more than one trade.
 - **Build a portfolio** creates an opening row from the funding date, starting cash and currency. Leave tickers blank for cash, or use comma-separated symbols and optional percentages. The setup uses SPY and zero interest and risk-free rates. Review the settings before running the analysis. Replacing an existing draft requires a checkbox.
-- **Import broker CSV** opens the broker converter. Supply closing prices and balances to check the replay. Remove personal fields first.
+- **Import broker CSV** recognizes supported exports, previews transactions and checks for possible duplicates. Remove personal fields first. [Try a fictional import](https://stock-app-drkienpnjsbecpxcxo3ina.streamlit.app/?demo=import) to practice reviewing a duplicate and supplying a missing price.
 - **Open a saved project** restores a JSON file. You can also select **Transaction log** for the editable example and CSV import, or **Brokerage statement** to work with recorded trades.
 
 ## Personal accounts and saved portfolios
@@ -138,13 +138,15 @@ The JSON contains readable financial data. Keep it private. Remove personal fiel
 ## Import brokerage activity
 
 1. Select **Brokerage statement → Broker CSV**. Enter the account currency and the cash balance immediately before the first activity. Start with an all-cash account.
-2. Choose your format and upload one UTF-8 file. Choose the time zone for timestamps without an offset. Explicit offsets take precedence. Review the UTC dates, prices, quantities, fees and FX in the preview.
-3. Choose **Use this activity for the replay**. Attach independent unadjusted closes and closing balances using the existing templates. The app checks the original account before showing the comparison. You can also download just the converted activity.
+2. Upload one UTF-8 file. The importer checks column names for Interactive Brokers Flex and Trading 212 Invest. Other spreadsheets use the English or Turkish mapper. Confirm the time zone for timestamps without an offset. Explicit offsets take precedence. Review the UTC dates, prices, quantities, fees and FX in the preview.
+3. Resolve repeated transactions and choose **Use this activity for the replay**. Add independent closing balances, then upload unadjusted closes or enter the missing prices in the app. You can also download just the converted activity.
 4. Use the links below the workspace navigation to reach reconciliation, skipped trades, price freshness or the trade ranking. In the transaction log, the shortcuts lead to the editor, returns, account, ranking and exports.
 
 ### English or Turkish CSV
 
-Use comma, semicolon or tab separators. Check **Number format** and **Match spreadsheet columns**. Supply a timestamp with time in ISO or day-first format, and an action. Buys and sales need a symbol, quantity, price and currency. Trade fees are positive amounts in account currency. A blank fee means zero. Foreign trades need the booked account currency per unit of quote currency. Deposits, withdrawals, fees and dividends use Amount. Splits use Quantity as the share ratio. Currency codes are USD or TRY, with TL also accepted for TRY.
+Use comma, semicolon or tab separators. Check **Number format** and **Match spreadsheet columns**. The importer suggests a decimal separator only if the numbers are consistent. For an ambiguous value like `1,000`, choose whether it represents one or one thousand. Supply a combined timestamp or separate date and time columns in ISO or day-first format. Map unfamiliar transaction labels explicitly. Each selection applies to every occurrence of that exact label in this file.
+
+Buys and sales need a symbol, quantity, price and currency. Trade fees are positive amounts in account currency. A blank fee means zero. Foreign trades need the booked account currency per unit of quote currency. Deposits, withdrawals, fees and dividends use Amount. Splits use Quantity as the share ratio. Currency codes are USD or TRY, with TL also accepted for TRY.
 
 Try the [fictional Turkish export](examples/broker/turkish.csv) with USD, zero opening cash, Europe/Istanbul, decimal commas and the [example closes](examples/statement/closes.csv) and [balances](examples/statement/balances.csv). Skipping line 5 adds USD 21. This is a spreadsheet importer. Midas PDF statements need conversion to the supported columns first.
 
@@ -152,7 +154,21 @@ Try the [fictional Turkish export](examples/broker/turkish.csv) with USD, zero o
 
 Use one [Trades section](https://ibkrguides.com/reportingreference/reportguide/tradesfq.htm) at execution level, one account and one currency. Match the [sample Flex CSV](examples/broker/flex.csv). Use a combined DateTime such as `20240702;154000`, a negative IBCommission for a charge and a unique TradeID per fill. Only regular stock executions in the account currency are supported. Other asset classes, combined report sections, orders, separate taxes, commission rebates and non-unit multipliers require review. A trades-only file omits cash movements. To include them, download the converted activity, add those rows, then use **Upload my CSVs**.
 
-The importer rejects unsupported activity and duplicate execution IDs. Without IDs it flags repeated fills for review and keeps each row. Conversion preserves source line numbers, including blank lines. Never include subtotals or canceled orders.
+### Trading 212 Invest
+
+Use a [Trading 212 History export](https://helpcentre.trading212.com/hc/en-us/articles/360016898917-Can-I-export-the-trading-data-from-my-account) with the [sample columns](examples/broker/trading212.csv). This profile supports single-currency market and limit purchases and sales, deposits, withdrawals, dividends and interest on cash. The quote and total currencies on a trade must match the account. Separate fees, taxes, currency conversions and totals that differ from quantity times price by more than half a cent require manual review.
+
+### Repeated transactions
+
+The importer compares normalized transactions within the uploaded file. Matching execution IDs with different economics stop the import. For an exact repeated ID, explicitly exclude the repeated line or correct the source file. Different IDs stay separate. Without IDs you can exclude repeated lines or confirm that the matches are distinct fills. Original line numbers stay the same, including after exclusions. The importer does not merge uploads into saved portfolios.
+
+### Price history assistant
+
+After you confirm the activity, the assistant compares your closes with the positions still held after each day’s trades and splits. A full exit needs no closing price that day. Missing final marks are optional and can cause the replay to carry a prior price. Adding closing balances sets the end date. Until then the worksheet ends at the last transaction.
+
+Use **Download price worksheet** to get the dates, symbols and currencies with any supplied prices for the replay. Enable **Include daily market sessions** for a fuller history, including prices after sales for what-if comparisons. Check the suggested US and Istanbul sessions against your actual market. Complete the prices and exchange rates or remove empty optional rows before uploading. You can also enter missing closes directly, apply the values and download the completed file. This step makes no network requests and never substitutes a trade price or a booked FX rate for an observed closing mark.
+
+In the [guided example](https://stock-app-drkienpnjsbecpxcxo3ina.streamlit.app/?demo=import), exclude line 7, confirm the activity and enter 111 for the July 8 DEMO close. Applying the prices restores the fictional USD 1,067.50 balance. Skipping line 5 then adds USD 21.
 
 ## Replay a brokerage statement
 

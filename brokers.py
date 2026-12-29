@@ -14,21 +14,28 @@ from statements import FILL_COLUMNS, read_fills
 from transactions import PortfolioError, symbol
 
 
+AUTO = "Detect automatically"
 GENERIC = "English or Turkish CSV"
 IBKR = "Interactive Brokers Flex · stocks"
+T212 = "Trading 212 Invest"
 ZONES = ("Europe/Istanbul", "America/New_York", "UTC")
+DATE_NAMES = ("Date", "Trade date", "Execution date", "Transaction date", "İşlem Tarihi", "Tarih")
+TIME_NAMES = ("Time", "Trade time", "Execution time", "İşlem Saati", "Saat")
 ALIASES = {
-    "Timestamp": ("Date/Time", "Time", "Date", "İşlem Tarihi", "İşlem Zamanı", "Tarih Saat", "Tarih"),
-    "Action": ("Buy/Sell", "Side", "Type", "İşlem", "İşlem Tipi", "İşlem Türü", "Al/Sat", "Yön"),
+    "Timestamp": ("Date/Time", "Executed at", "İşlem Zamanı", "Tarih Saat", *TIME_NAMES, *DATE_NAMES),
+    "Action": ("Buy/Sell", "Side", "Type", "Transaction type", "İşlem", "İşlem Tipi", "İşlem Türü", "Al/Sat", "Yön", "İşlem Yönü"),
     "Ticker": ("Symbol", "Sembol", "Hisse", "Hisse Kodu", "Menkul Kıymet"),
-    "Quantity": ("Qty", "Shares", "Adet", "Miktar", "Gerçekleşen Adet"),
-    "Price": ("TradePrice", "Unit price", "Fiyat", "Birim Fiyat", "Ortalama Fiyat"),
-    "Currency": ("CurrencyPrimary", "Para Birimi", "Döviz"),
+    "Quantity": ("Qty", "Shares", "No. of shares", "Filled quantity", "Adet", "Miktar", "Gerçekleşen Adet"),
+    "Price": ("TradePrice", "Unit price", "Fill price", "Price / share", "Fiyat", "Birim Fiyat", "Ortalama Fiyat"),
+    "Currency": ("CurrencyPrimary", "Trade currency", "Para Birimi", "Döviz"),
     "FX": ("Kur", "Döviz Kuru", "Booked FX"),
     "Fee": ("Commission", "Fees", "Komisyon", "İşlem Ücreti", "Masraf"),
     "Amount": ("Tutar", "Nakit Tutar", "Cash Amount"),
     "ID": ("TradeID", "Execution ID", "İşlem No", "İşlem ID"),
 }
+INVEST = {"Timestamp": "Time", "Action": "Action", "Ticker": "Ticker", "Quantity": "No. of shares",
+          "Price": "Price / share", "Currency": "Currency (Price / share)", "Amount": "Total",
+          "Total currency": "Currency (Total)"}
 FLEX = {"Timestamp": "DateTime", "Action": "BuySell", "Ticker": "Symbol", "Quantity": "Quantity",
         "Price": "TradePrice", "Currency": "CurrencyPrimary", "Fee": "IBCommission", "ID": "TradeID",
         "Asset": "AssetClass", "Fee currency": "IBCommissionCurrency", "Detail": "LevelOfDetail"}
@@ -44,6 +51,21 @@ ACTIONS = {
 def normalized(text):
     text = unicodedata.normalize("NFKD", text.casefold().replace("ı", "i"))
     return "".join(c for c in text if c.isalnum())
+
+
+ACTION_NAMES = {normalized(a): k for k, aliases in ACTIONS.items() for a in (k, *aliases)}
+STATUS_OK = {"filled", "executed", "completed", "gerceklesti", "tamamlandi"}
+
+
+def detect_profile(headers):
+    # Recognize partial exports too, so missing broker fields cannot silently
+    # fall back to a generic import (for example, signed Flex commissions).
+    names = {normalized(h) for h in headers}
+    flex = bool(names & {"ibcommission", "ibcommissioncurrency"}) or {"levelofdetail", "tradeid"} <= names
+    invest = "currencypriceshare" in names or {"noofshares", "priceshare", "currencytotal"} <= names
+    if flex and invest:
+        raise PortfolioError("Mixed broker headers. Export one account and one format at a time.")
+    return IBKR if flex else T212 if invest else GENERIC
 
 
 def broker_rows(data):
@@ -70,8 +92,24 @@ def broker_rows(data):
     return headers, rows
 
 
+def column_matches(headers):
+    names = {h: normalized(h) for h in headers}
+    candidates = {}
+    for field, aliases in ALIASES.items():
+        labels = {normalized(a) for a in (field, *aliases)}
+        candidates[field] = [h for h, key in names.items() if key in labels]
+    return candidates
+
+
 def column_mapping(headers, profile):
     names = {normalized(h): h for h in headers}
+    if profile == AUTO:
+        profile = detect_profile(headers)
+    if profile == T212:
+        missing = [label for label in INVEST.values() if normalized(label) not in names]
+        if missing:
+            raise PortfolioError("Missing Trading 212 columns — " + ", ".join(missing))
+        return {**{k: names[normalized(v)] for k, v in INVEST.items()}, "ID": names.get("id"), "Fee": None}
     if profile == IBKR:
         result = {key: names.get(normalized(label)) for key, label in FLEX.items()}
         result["Currency"] = result["Currency"] or names.get("currency")
@@ -80,11 +118,41 @@ def column_mapping(headers, profile):
         if missing:
             raise PortfolioError("Missing Flex execution columns — " + ", ".join(missing))
         return result
-    result = {}
-    for key, aliases in ALIASES.items():
-        matches = {names[normalized(a)] for a in (key, *aliases) if normalized(a) in names}
-        result[key] = matches.pop() if len(matches) == 1 else None
-    return result
+    return {k: hits[0] if len(hits) == 1 else None for k, hits in column_matches(headers).items()}
+
+
+def suggest_columns(headers, records):
+    fields = column_mapping(headers, GENERIC)
+    fields["Time"] = None
+    matches = column_matches(headers)["Timestamp"]
+    if len(matches) == 2:
+        dates = [h for h in matches if normalized(h) in {normalized(n) for n in DATE_NAMES}]
+        times = [h for h in matches if normalized(h) in {normalized(n) for n in TIME_NAMES}]
+        if dates and times and all(re.fullmatch(r"\d{2}:\d{2}.*|\d{6}", r[times[0]]) for _, r in records):
+            fields.update(Timestamp=dates[0], Time=times[0])
+    return fields
+
+
+def decimal_hint(records, mapping):
+    """Infer notation only when the financial fields consistently support it."""
+    formats = {False, True}
+    ambiguous = False
+    for _, raw in records:
+        for key in ("Quantity", "Price", "FX", "Fee", "Amount"):
+            text = raw.get(mapping.get(key), "")
+            if not text or not ("," in text or "." in text):
+                continue
+            ambiguous = True
+            for comma in tuple(formats):
+                try:
+                    decimal_value(text, comma)
+                except PortfolioError:
+                    formats.discard(comma)
+    if not formats:
+        raise PortfolioError("Mixed or invalid number formats. Check the mapped amounts and decimal separators.")
+    if len(formats) == 1:
+        return formats.pop()
+    return None if ambiguous else False
 
 
 def decimal_value(value, comma=False):
@@ -123,12 +191,38 @@ def check_flex(row, values, account):
         raise PortfolioError("Enter the commission, including zero for a commission-free fill.")
 
 
-def activity_record(row, account, zone, comma, flex):
-    actions = {normalized(a): k for k, aliases in ACTIONS.items() for a in (k, *aliases)}
-    action = actions.get(normalized(row["Action"]))
+def check_invest(row, values, account, action):
+    if action not in ("Buy", "Sell", "Deposit", "Withdrawal", "Dividend"):
+        raise PortfolioError("Use supported Trading 212 trades and cash movements only.")
+    if row["Total currency"].upper() != account:
+        raise PortfolioError("Trading 212 totals must match the account currency.")
+    for field, value in values.items():
+        if (value and (not field.startswith("currency") or field == "currencyconversionfee") and
+                re.search(r"fee|tax|duty|levy|commission|charge", field) and decimal_value(value)):
+            raise PortfolioError("Separate charges and taxes require manual review.")
+    total = decimal_value(row["Amount"])
+    if action in ("Buy", "Sell"):
+        if row["Currency"].upper() != account or decimal_value(values.get("exchangerate") or "1") != 1:
+            raise PortfolioError("Converted Trading 212 trades require manual review.")
+        gross = abs(decimal_value(row["Quantity"])) * decimal_value(row["Price"])
+        if total <= 0 or abs(gross - total) > Decimal("0.005"):
+            raise PortfolioError("The trade total differs from quantity × price. Check fees and FX.")
+    else:
+        row["Currency"] = account
+
+
+def activity_record(row, account, zone, comma, flex, action):
     if not action:
         raise PortfolioError("Unsupported activity. Check the action column.")
-    item = {"Timestamp": timestamp(row["Timestamp"], zone), "Action": action}
+    stamp = row["Timestamp"]
+    if row.get("Time"):
+        clock = row["Time"]
+        if re.fullmatch(r"\d{6}", clock):
+            clock = datetime.strptime(clock, "%H%M%S").time().isoformat()
+        if re.fullmatch(r"\d{8}", stamp):
+            stamp = datetime.strptime(stamp, "%Y%m%d").date().isoformat()
+        stamp += " " + clock
+    item = {"Timestamp": timestamp(stamp, zone), "Action": action}
     currency = row["Currency"].upper()
     if currency == "TL":
         currency = "TRY"
@@ -158,61 +252,118 @@ def activity_record(row, account, zone, comma, flex):
     return item
 
 
+def write_activity(rows):
+    output = io.StringIO(newline="")
+    writer = csv.DictWriter(output, fieldnames=FILL_COLUMNS, lineterminator="\n", extrasaction="ignore")
+    writer.writeheader()
+    previous = 1
+    for row in rows:
+        line = row["Source line"]
+        output.write("\n" * (line - previous - 1))
+        writer.writerow(row)
+        previous = line
+    return output.getvalue().encode()
+
+
 @dataclass(frozen=True)
 class ImportPreview:
-    activity: bytes
     rows: list
-    repeated: list
+    matches: dict
+    has_ids: bool
+
+    @property
+    def repeated(self):
+        return list(self.matches)
+
+    @property
+    def activity(self):
+        if self.has_ids and self.matches:
+            raise PortfolioError("Resolve duplicate execution IDs before using this file.")
+        return write_activity(self.rows)
+
+    def excluding(self, lines):
+        removed = set(lines)
+        if not removed.issubset(self.matches):
+            raise PortfolioError("Only a repeated source line can be excluded.")
+        return ImportPreview([r for r in self.rows if r["Source line"] not in removed],
+                             {k: v for k, v in self.matches.items() if k not in removed}, self.has_ids)
 
 
-def import_broker(data, account, profile, zone, *, comma=False, mapping=None):
-    if profile not in (GENERIC, IBKR) or zone not in ZONES:
-        raise PortfolioError("Select a broker format and time zone.")
+def import_broker(data, account, profile, zone, *, comma=None, mapping=None, actions=None, review=False):
     headers, records = broker_rows(data)
+    detected = detect_profile(headers)
+    automatic = profile == AUTO
+    if automatic:
+        profile = detected
+    if profile not in (GENERIC, IBKR, T212) or zone not in ZONES:
+        raise PortfolioError("Select a broker format and time zone.")
+    if detected != GENERIC and detected != profile:
+        raise PortfolioError(f"These broker fields require the {detected} checks.")
     flex = profile == IBKR
-    fields = column_mapping(headers, profile)
-    if not flex and mapping is not None:
+    generic = profile == GENERIC
+    fields = suggest_columns(headers, records) if generic else column_mapping(headers, profile)
+    if generic and mapping is not None:
         fields.update(mapping)
     used = [h for h in fields.values() if h]
     if len(used) != len(set(used)) or not set(used).issubset(headers):
         raise PortfolioError("Map each broker column to at most one field.")
     if not fields["Timestamp"] or not fields["Action"]:
         raise PortfolioError("Map the timestamp and action columns.")
-    output = io.StringIO(newline="")
-    writer = csv.DictWriter(output, fieldnames=FILL_COLUMNS, lineterminator="\n")
-    writer.writeheader()
-    seen, accounts, preview = set(), set(), []
-    previous = 1
+    if not generic or (not automatic and comma is None):
+        comma = False
+    elif comma is None:
+        comma = decimal_hint(records, fields)
+        if comma is None:
+            raise PortfolioError("Choose the number format. These separators could mean thousands or decimals.")
+    accounts, preview, identifiers = set(), [], {}
     for line, raw in records:
         values = {normalized(h): v for h, v in raw.items()}
         row = {k: raw.get(h, "") for k, h in fields.items()}
         try:
-            ident = row["ID"]
-            if fields["ID"] and (not ident or ident in seen):
-                raise PortfolioError("Missing or duplicate execution ID.")
-            seen.add(ident)
+            if fields["ID"] and not row["ID"]:
+                raise PortfolioError("Missing execution ID.")
+            identifiers[line] = row["ID"]
             accounts.add(values.get("clientaccountid", values.get("accountid", values.get("hesapno", ""))))
             if len(accounts) > 1:
                 raise PortfolioError("Import only one account at a time.")
             status = values.get("status", values.get("durum"))
-            if status is not None and normalized(status) not in {"filled", "executed", "completed", "gerceklesti", "tamamlandi"}:
+            if status is not None and normalized(status) not in STATUS_OK:
                 raise PortfolioError("Only completed executions can be imported.")
+            if fields.get("Time") and not row["Time"]:
+                raise PortfolioError("Missing execution time.")
+            label = row["Action"]
+            action = ACTION_NAMES.get(normalized(label))
+            if generic and not action:
+                if not label or re.search(r"cancel|pending|reject|reversal|iptal|bekleyen|reddedil", normalized(label)):
+                    raise PortfolioError("Only completed activity with a transaction type can be imported.")
+                action = (actions or {}).get(label)
+                if action not in ACTIONS:
+                    raise PortfolioError("Unsupported activity. Check the action column.")
             if flex:
                 check_flex(row, values, account)
-            item = activity_record(row, account, zone, comma and not flex, flex)
-        except (ValueError, OverflowError) as exc:
+            elif profile == T212:
+                action = {"interestoncash": "Dividend", "dividendordinary": "Dividend"}.get(normalized(label), action)
+                check_invest(row, values, account, action)
+            item = activity_record(row, account, zone, comma, flex, action)
+        except (ValueError, OverflowError, ArithmeticError) as exc:
             raise PortfolioError(f"Broker line {line} — {exc}") from exc
         preview.append({"Source line": line, **item})
-        # Keep the original line numbers, including blank rows, for downstream errors.
-        output.write("\n" * (line - previous - 1))
-        writer.writerow(item)
-        previous = line
-    activity = output.getvalue().encode()
-    fills = read_fills(activity, account)
-    repeated, unique = [], set()
-    for fill in fills:
-        signature = (fill.stamp, fill.action, fill.ticker, fill.quantity, fill.price, fill.fx, fill.fee, fill.amount)
-        if not fields["ID"] and signature in unique:
-            repeated.append(fill.line)
-        unique.add(signature)
-    return ImportPreview(activity, preview, repeated)
+
+    # Compare validated economic values, after normalizing time zones and signs.
+    # Keep file order even when the broker exports the newest execution first.
+    fills = read_fills(write_activity(preview), account)
+    seen, matches = {}, {}
+    for fill in sorted(fills, key=lambda f: f.line):
+        signature = (fill.stamp, fill.action, fill.ticker, fill.quantity, fill.price, fill.currency,
+                     fill.fx, fill.fee, fill.amount)
+        ident = identifiers[fill.line]
+        key = ident or signature
+        first, prior = seen.setdefault(key, (fill.line, signature))
+        if first == fill.line:
+            continue
+        if prior != signature:
+            raise PortfolioError(f"Broker lines {first} and {fill.line} have a duplicate execution ID with conflicting values.")
+        if ident and not review:
+            raise PortfolioError(f"Broker lines {first} and {fill.line} have a duplicate execution ID.")
+        matches[fill.line] = first
+    return ImportPreview(preview, matches, bool(fields["ID"]))
