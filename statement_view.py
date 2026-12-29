@@ -232,8 +232,8 @@ def show_statement():
                   reconciled=matched["Match"].all())
     show_lab(original, account, statement=(fills, closes, opening),
              snapshot=(*snapshot, sha256(balances).digest()), reconciled=matched["Match"].all())
-    st.download_button("Save offline project",
-                       save_statement_snapshot(account, opening, activity, prices, balances, skipped, synthetic),
+    project = save_statement_snapshot(account, opening, activity, prices, balances, skipped, synthetic)
+    st.download_button("Save offline project", project,
                        "statement_project.json", "application/json", key="offline_statement", on_click="ignore",
                        help="Includes activity, closing prices, balances, opening cash and skipped trades. " + PRIVACY)
     st.subheader("Statement reconciliation")
@@ -252,4 +252,5 @@ def show_statement():
     st.download_button("Download statement replay", ledger.to_csv(index_label="Date"), "statement_replay.csv",
                        "text/csv", key="statement_ledger", on_click="ignore")
     show_decisions(account, "fills", decisions)
-    return True
+    # Keep shortcuts and offline export available while investigating a mismatch.
+    return project if matched["Match"].all() else b""

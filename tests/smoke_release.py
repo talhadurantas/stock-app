@@ -340,6 +340,99 @@ def check_lab(frame, page):
     print("What-If Lab timing, size, hold, mobile results, history and independent reset passed.", flush=True)
 
 
+def check_login(frame, page):
+    """Stop at the real sign-in page. No account, credentials or project are used."""
+    panel = frame.get_by_role("region", name="Personal portfolios")
+    toggle = panel.get_by_role("button", name=re.compile("^My portfolios"))
+    expect(toggle).to_contain_text("Guest")
+    expect(toggle).to_have_attribute("aria-expanded", "false")
+    if "--monitor" in sys.argv:
+        return
+    toggle.click()
+    sign_in = panel.get_by_role("button", name="Sign in with Puter", exact=True)
+    expect(sign_in).to_be_enabled(timeout=25_000)
+    with page.expect_popup(timeout=15_000) as opened:
+        sign_in.click()
+    popup = opened.value
+    try:
+        popup.wait_for_url(re.compile(r"^https://puter\.com/action/sign-in\?"), wait_until="domcontentloaded", timeout=30_000)
+    finally:
+        popup.close()
+    expect(panel).to_contain_text("Sign-in cancelled", timeout=10_000)
+    toggle.click()
+    print("Personal portfolios, Puter sign-in window and guest cancellation passed.", flush=True)
+
+
+def check_test_storage(context):
+    """Two isolated Streamlit sessions share only the fictional provider's ciphertext."""
+    phrase = "Only fictional test data"
+
+    def session(query):
+        tab = context.new_page()
+        tab.goto(APP_URL.rstrip("/") + "/?storage=test" + query)
+        expect(tab.get_by_text("Fictional storage for browser tests", exact=True)).to_be_visible()
+        panel = tab.get_by_role("region", name="Personal portfolios")
+        panel.get_by_role("button", name=re.compile("^My portfolios")).click()
+        panel.get_by_role("button", name="Sign in with Puter", exact=True).click()
+        expect(panel).to_contain_text("Signed in as Demo investor")
+        return tab, panel
+
+    first, desktop = session("&demo=statement")
+    desktop.get_by_label("Portfolio passphrase", exact=True).fill(phrase)
+    desktop.get_by_label("Confirm passphrase").fill(phrase)
+    desktop.get_by_role("button", name="Set passphrase").click()
+    desktop.get_by_label("Portfolio name").fill("July statement")
+    desktop.get_by_role("button", name="Save a copy").click()
+    expect(desktop).to_contain_text("Encrypted copy saved", timeout=15_000)
+    expect(desktop).to_contain_text("Saved copies · 1")
+    first.get_by_text("Transaction log", exact=True).click()
+    expect(desktop).to_contain_text("Run the analysis with your current inputs", timeout=15_000)
+    first.get_by_role("button", name="Run analysis", exact=True).click()
+    expect(desktop).to_contain_text("Save this transaction log", timeout=30_000)
+    desktop.get_by_label("Portfolio name").fill("Tech growth")
+    desktop.get_by_role("button", name="Save a copy").click()
+    expect(desktop).to_contain_text("Saved copies · 2", timeout=30_000)
+    first.close()
+
+    second, phone = session("")
+    second.set_viewport_size({"width": 320, "height": 844})
+    expect(phone).to_contain_text("Locked")
+    expect(phone).not_to_contain_text("July statement")
+    phone.get_by_label("Portfolio passphrase").fill("Incorrect test phrase")
+    phone.get_by_role("button", name="Unlock portfolios").click()
+    expect(phone).to_contain_text("Couldn’t unlock")
+    phone.get_by_label("Portfolio passphrase").fill(phrase)
+    phone.get_by_role("button", name="Unlock portfolios").click()
+    expect(phone).to_contain_text("Saved copies · 2")
+    assert phone.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+    for index in (0, 1):
+        phone.get_by_label("Choose a copy").select_option(index=index)
+        phone.get_by_role("button", name="Open copy").click()
+        phone.get_by_role("button", name="Open portfolio").click()
+        if index == 0:
+            expect(second.get_by_text(re.compile("^Offline prices through"))).to_be_visible(timeout=20_000)
+            expect(second.get_by_role("heading", name="Exports")).to_be_visible(timeout=30_000)
+        else:
+            expect(second.get_by_text("+21.00 USD", exact=True)).to_be_visible(timeout=15_000)
+            expect(second.get_by_text(re.compile("^This saved project uses fictional activity"))).to_be_visible()
+        toggle = phone.get_by_role("button", name=re.compile("^My portfolios"))
+        expect(toggle).to_have_attribute("aria-expanded", "false", timeout=20_000)
+        toggle.click()
+    phone.get_by_role("button", name="Delete copy").click()
+    phone.get_by_role("button", name="Cancel").click()
+    expect(phone).to_contain_text("Saved copies · 2")
+    phone.get_by_role("button", name="Delete copy").click()
+    phone.get_by_role("button", name="Delete this copy").click()
+    expect(phone).to_contain_text("Saved copies · 1")
+    phone.get_by_role("button", name="Sign out", exact=True).click()
+    phone.get_by_role("button", name="Sign out and clear").click()
+    expect(second.get_by_role("button", name="Build a portfolio")).to_be_visible(timeout=10_000)
+    expect(phone).to_contain_text("Guest")
+    expect(phone).not_to_contain_text("Tech growth")
+    second.close()
+    print("Two-session encrypted saves, locked library, both offline restores, deletion and sign-out passed.", flush=True)
+
+
 def main():
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(channel="chrome", executable_path=os.getenv("PORTFOLIO_BROWSER_EXECUTABLE"))
@@ -349,6 +442,9 @@ def main():
         expect(frame.get_by_role("button", name="Import broker CSV")).to_be_visible()
         expect(frame.get_by_text("Open a saved project", exact=True)).to_be_visible()
         expect(frame.locator("canvas.marks, svg.marks").first).to_be_visible(timeout=20_000)
+        check_login(frame, page)
+        if urlparse(APP_URL).hostname in ("localhost", "127.0.0.1") and "--monitor" not in sys.argv:
+            check_test_storage(page.context)
         sounds = frame.get_by_role("button", name="Interface sounds")
         expect(sounds).to_have_attribute("aria-pressed", "false")
         sounds.click()
