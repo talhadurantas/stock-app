@@ -444,7 +444,12 @@ def main():
         expect(frame.locator("canvas.marks, svg.marks").first).to_be_visible(timeout=20_000)
         check_login(frame, page)
         if urlparse(APP_URL).hostname in ("localhost", "127.0.0.1") and "--monitor" not in sys.argv:
-            check_test_storage(page.context)
+            # A context created by browser.new_page() is restricted to its one tab.
+            storage_context = browser.new_context(viewport={"width": 1440, "height": 1050})
+            try:
+                check_test_storage(storage_context)
+            finally:
+                storage_context.close()
         sounds = frame.get_by_role("button", name="Interface sounds")
         expect(sounds).to_have_attribute("aria-pressed", "false")
         sounds.click()
