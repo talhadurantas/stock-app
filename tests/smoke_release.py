@@ -143,10 +143,10 @@ def check_attribution(frame):
     print("Attribution by holding and source passed for the original, what-if and difference.", flush=True)
 
 
-def expect_report(report, value):
+def expect_report(report, value, *, timeout=10_000):
     # While Streamlit changes views it can briefly show both the old and new
     # region. A one-element list waits for the new text AND exactly one report.
-    expect(report).to_have_text([re.compile(re.escape(value))])
+    expect(report).to_have_text([re.compile(re.escape(value))], timeout=timeout)
 
 
 def check_risk(frame):
@@ -458,11 +458,11 @@ def check_imports(page):
     for filename, name in (("flex.csv", "Interactive Brokers Flex"), ("trading212.csv", "Trading 212 Invest")):
         wait_for_render(frame)
         field.locator("input[type=file]").set_input_files(str(Path(__file__).parents[1] / "examples" / "broker" / filename))
-        expect(profile).to_contain_text(name, timeout=15_000)
+        expect_report(profile, name, timeout=15_000)
         expect(frame.get_by_role("button", name="Download converted activity")).to_be_visible()
     wait_for_render(frame)
     frame.get_by_text("Try a sample import", exact=True).click()
-    expect(profile).to_contain_text("Spreadsheet")
+    expect_report(profile, "Spreadsheet", timeout=15_000)
     expect(frame.get_by_text("Repeated execution IDs", exact=True)).to_be_visible()
     expect(frame.get_by_role("button", name="Download converted activity")).to_have_count(0)
     page.set_viewport_size({"width": 320, "height": 844})
