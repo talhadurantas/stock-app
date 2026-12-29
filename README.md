@@ -9,6 +9,19 @@ Replay a transaction log, change individual decisions in a separate scenario, an
 - **Import broker CSV** opens the broker converter. Supply closing prices and balances to check the replay. Remove personal fields first.
 - **Open a saved project** restores a JSON file. You can also select **Transaction log** for the editable example and CSV import, or **Brokerage statement** to work with recorded trades.
 
+## Personal accounts and saved portfolios
+
+The [public app](https://stock-app-drkienpnjsbecpxcxo3ina.streamlit.app/) opens in guest mode. The demo, analysis tools and offline downloads work without an account.
+
+1. Expand **My portfolios** below the navigation bar. Select **Sign in with Puter** and complete sign-in in the Puter window. You can use an existing account or create one there. Returning users may already have a Puter session in their browser.
+2. Choose a separate portfolio passphrase of at least 12 characters. Store it in a password manager. **Losing the passphrase means losing access to your encrypted copies.** The passphrase takes effect with the first saved copy.
+3. Run a transaction log analysis or open a reconciled brokerage statement. Under **My portfolios**, enter a name and choose **Save a copy**. Each click creates a new version, even with the same name. The app saves the same inputs, prices and what-if choices as **Save offline project**. Unsaved edits stay in the current session.
+4. On another device open the same site, sign in to the same Puter account and unlock your portfolios. Choose a dated copy, select **Open copy** and confirm which workspace it will replace. **Refresh list** picks up new saves from other devices. Deleting a copy affects every device.
+
+The portfolio name and project are encrypted in the browser before upload to the [app directory in your Puter account](https://docs.puter.com/security/). Opening a copy sends its decrypted contents to the Streamlit app for validation and replay. The app does not send the portfolio passphrase or Puter credentials to Python. Use **Sign out and clear** to discard both workspaces in this tab. Close other open tabs and sign out of Puter separately on shared computers.
+
+Use the same website address on each device. A local development server has its own library. Cloud copies are limited to 12 MiB each and to the space available in the Puter account. Keep a separate offline backup in a private location. Downloaded JSON files are readable without a passphrase.
+
 ## Portfolio insights
 
 Open the statement demo, supply your closing statement or run a transaction log. **Insights** summarizes the original account using the same prices and calculations as the replay. No AI service or additional price request is involved.
@@ -235,12 +248,14 @@ Detailed statistics and the summary report include annualized tracking error and
 python -m unittest discover -s tests -v
 ```
 
-The offline tests cover portfolio and buy-and-hold accounting, trade execution, price retries, cash flows, fees, currency conversion, attribution, risk analysis, investor behavior and the Streamlit CSV and saved-comparison workflows.
+The offline tests cover portfolio and buy-and-hold accounting, trade execution, price retries, cash flows, fees, currency conversion, attribution, risk analysis, investor behavior and the Streamlit CSV and saved-comparison workflows. With Node 20 or newer, the suite also runs the browser encryption tests. Run them directly with `node --test tests/accounts.test.mjs`.
+
+The release check opens the [Puter sign-in window](https://docs.puter.com/Auth/signIn/) and cancels before authentication. The separate browser fixture uses fictional storage for two-session saves, restore, deletion and sign-out. Only `tests/browser_app.py` includes that fixture.
 
 ## Streamlit Community Cloud
 
 This project runs from `merhaba.py` on the `main` branch. The supporting Python modules and `requirements.txt` live alongside it. [Open the portfolio app](https://stock-app-drkienpnjsbecpxcxo3ina.streamlit.app)
 
-The footer shows a build identifier calculated from the app modules, theme configuration, stylesheet, dependencies file and example CSVs. The browser test waits up to five minutes for that build before verifying the demo. This catches a previous version still serving requests after a merge.
+The footer shows a build identifier calculated from the app modules, browser components, theme configuration, stylesheet, dependencies file and example CSVs. The browser test waits up to five minutes for that build before verifying the demo. This catches a previous version still serving requests after a merge.
 
 **Monitor deployed portfolio** runs daily at 06:17 UTC and can also be started from GitHub Actions. It checks the build, example reconciliation, USD 21 impact, fee attribution, all four risk views, all three behavior views, drawdown, ranking and offline project controls without contacting Yahoo Finance. A failed check appears in Actions. To run it locally with Chrome and Playwright installed, use `PYTHONPATH=. python tests/smoke_release.py --monitor`. Set `PORTFOLIO_APP_URL` to point to a local server instead of the public site.

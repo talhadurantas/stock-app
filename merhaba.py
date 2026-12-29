@@ -4,6 +4,7 @@ from hashlib import sha256
 import pandas as pd
 import streamlit as st
 
+from accounts import portfolio_library
 from appearance import footer, loading, navigation, shortcuts
 from onboarding import welcome, setup_form, set_setup
 from results import show_results
@@ -186,10 +187,10 @@ def scenario_editor(original):
     return draft
 
 
-def restore_project(filename, content):
+def restore_project(filename, content, *, snapshot_only=False):
     state = st.session_state
     try:
-        project = open_project(content)
+        project = open_project(content, snapshot_only=snapshot_only)
     except PortfolioError as exc:
         state.project_error = str(exc)
         return
@@ -263,6 +264,8 @@ def main():
     state = st.session_state
     state.setdefault("workspace", "Brokerage statement" if st.query_params.get("demo") == "statement" else "Home")
     workspace = navigation()
+    library = st.container()
+    project = None
     if workspace != "Transaction log":
         # The editors store deltas. Remount from the most recent edited frame exactly once.
         if "editor_draft" in state:
@@ -280,7 +283,8 @@ def main():
         set_setup(False)
         jump = st.empty()
         if workspace == "Brokerage statement":
-            if show_statement():
+            project = show_statement()
+            if project is not None:
                 shortcuts(jump, [("Insights", "portfolio-insights"), ("Attribution", "performance-attribution"),
                                  ("Risk", "risk-intelligence"), ("Behavior", "investor-behavior"),
                                  ("What-If Lab", "what-if-lab"),
@@ -289,7 +293,9 @@ def main():
                                  ("Price check", "price-freshness")])
             project_controls()
         else:
-            transaction_workspace(jump)
+            project = transaction_workspace(jump)
+    with library:
+        portfolio_library(workspace, project, restore_project)
     footer(build_id())
 
 
@@ -412,6 +418,7 @@ def transaction_workspace(jump):
             st.session_state.analysis = (signature, (original, variant, scenario_error or replay_error))
         except PortfolioError as exc:
             report_area.error(str(exc))
+    project = None
     previous = st.session_state.get("analysis")
     if previous is not None:
         previous_signature, results = previous
@@ -424,7 +431,8 @@ def transaction_workspace(jump):
                              ("Exports", "exports"), ("Settings", "portfolio-settings"), ("Edit log", "transaction-log")])
             with report_area:
                 show_results(*results, bench, rate, hurdle / 100, markers, shade, compare, logarithmic, edited, source)
-                st.download_button("Save offline project", save_log_snapshot(edited, alternate, settings, state, results[0]),
+                project = save_log_snapshot(edited, alternate, settings, state, results[0])
+                st.download_button("Save offline project", project,
                                    "portfolio_project.json", "application/json", key="offline_log", on_click="ignore",
                                    help="Includes the logs, chart settings, benchmark, prices and FX. " + PRIVACY)
                 st.divider()
@@ -433,6 +441,7 @@ def transaction_workspace(jump):
     if start is not None and end is not None:
         project_controls(edited, alternate, settings)
     st.button("Try the offline statement demo", icon=":material/play_circle:", on_click=open_demo, key="offline_demo")
+    return project
 
 
 if __name__ == "__main__":

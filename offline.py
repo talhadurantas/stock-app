@@ -78,13 +78,13 @@ def _statement(payload):
     return StatementProject(account, float(opening), files, skipped, end, synthetic)
 
 
-def open_project(content):
+def open_project(content, *, snapshot_only=False):
     """Validate every attachment before replacing the user's current workspace."""
     try:
         obj = json.loads(content.decode("utf-8-sig"))
         if not isinstance(obj, dict):
             raise PortfolioError("Select a saved Portfolio Visualizer project.")
-        if obj.get("format") == FORMAT:
+        if not snapshot_only and obj.get("format") == FORMAT:
             return LogProject(*read_project(content))
         if obj.get("format") != OFFLINE or type(obj.get("version")) is not int or obj["version"] != 1:
             raise PortfolioError("Unsupported offline project format or version.")

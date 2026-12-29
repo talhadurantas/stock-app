@@ -124,44 +124,50 @@ def select_radio(frame, name):
 def check_attribution(frame):
     chart = frame.get_by_role("region", name="Contribution breakdown")
     for value in ("+67.50 USD", "+6.75%", "DEMO.IS", "+60.00", "+10.50", "-0.30 pp"):
-        expect(chart).to_contain_text(value)
+        expect_report(chart, value)
     select_radio(frame, "By source")
     for value in ("Share prices", "+70.50", "+7.05 pp", "Currency moves", "Cash income", "-3.00"):
-        expect(chart).to_contain_text(value)
+        expect_report(chart, value)
     select_radio(frame, "What-if")
     for value in ("+88.50 USD", "+8.85%", "-2.00"):
-        expect(chart).to_contain_text(value)
+        expect_report(chart, value)
     select_radio(frame, "Difference")
     for value in ("+21.00 USD", "+2.10 pp", "+20.00", "+1.00"):
-        expect(chart).to_contain_text(value)
+        expect_report(chart, value)
     expect(frame.get_by_role("button", name="Attribution CSV")).to_be_visible()
     select_radio(frame, "Original")
-    expect(chart).to_contain_text("+67.50 USD")
+    expect_report(chart, "+67.50 USD")
     select_radio(frame, "By holding")
-    expect(chart).to_contain_text("DEMO.IS")
+    expect_report(chart, "DEMO.IS")
     print("Attribution by holding and source passed for the original, what-if and difference.", flush=True)
+
+
+def expect_report(report, value):
+    # While Streamlit changes views it can briefly show both the old and new
+    # region. A one-element list waits for the new text AND exactly one report.
+    expect(report).to_have_text([re.compile(re.escape(value))])
 
 
 def check_risk(frame):
     chart = frame.get_by_role("region", name="Risk breakdown")
     for value in ("36.39%", "63.61%", "22.48%", "61.78%", "1.89"):
-        expect(chart).to_contain_text(value)
+        expect_report(chart, value)
     select_radio(frame, "Correlations")
     for value in ("-0.08", "8 shared returns", "Short sample"):
-        expect(chart).to_contain_text(value)
+        expect_report(chart, value)
     select_radio(frame, "Stress tests")
     for value in ("8 Jul 2024 – 9 Jul 2024", "-12.49 USD", "-1.17%", "-1.12%"):
-        expect(chart).to_contain_text(value)
+        expect_report(chart, value)
     select_radio(frame, "Recoveries")
     for value in ("-2.27%", "1 day", "3 days", "11 Jul 2024"):
-        expect(chart).to_contain_text(value)
+        expect_report(chart, value)
     toggle = frame.get_by_text("Use what-if history", exact=True)
     toggle.click()
-    expect(chart).to_contain_text("-4.75%")
+    expect_report(chart, "-4.75%")
     select_radio(frame, "Concentration")
-    expect(chart).to_contain_text("44.10%")
+    expect_report(chart, "44.10%")
     toggle.click()
-    expect(chart).to_contain_text("22.48%")
+    expect_report(chart, "22.48%")
     details = frame.get_by_text("Risk details and CSV", exact=True)
     details.click()
     expect(frame.get_by_role("button", name="Risk CSV", exact=True)).to_be_visible()
@@ -172,25 +178,25 @@ def check_risk(frame):
 def check_behavior(frame):
     report = frame.get_by_role("region", name="Trading behavior")
     for value in ("DEMO", "100.00", "110.00", "116.00", "+10.00%", "+5.45%", "15 Jul 2024", "One sale"):
-        expect(report).to_contain_text(value)
+        expect_report(report, value)
     select_radio(frame, "Below cost")
     for value in ("1 period below average entry", "-2.00%", "11 Jul 2024", "6 days"):
-        expect(report).to_contain_text(value)
+        expect_report(report, value)
     select_radio(frame, "Trading pace")
     for value in ("4 fills across 4 trading days", "Buy → Sell, 6 days apart", "3.00 USD"):
-        expect(report).to_contain_text(value)
+        expect_report(report, value)
     details = frame.get_by_text("Behavior details and CSV", exact=True)
     details.click()
     expect(frame.get_by_role("button", name="Behavior CSV", exact=True)).to_be_visible()
     details.click()
     toggle = frame.get_by_text("Use what-if trades", exact=True)
     toggle.click()
-    expect(report).to_contain_text("3 fills across 3 trading days")
-    expect(report).to_contain_text("2.00 USD")
+    expect_report(report, "3 fills across 3 trading days")
+    expect_report(report, "2.00 USD")
     select_radio(frame, "Sale timing")
-    expect(report).to_contain_text("No sales in this window")
+    expect_report(report, "No sales in this window")
     toggle.click()
-    expect(report).to_contain_text("+5.45%")
+    expect_report(report, "+5.45%")
     print("Sale timing, periods below cost, trading pace, what-if history and Behavior CSV passed.", flush=True)
 
 
@@ -244,20 +250,20 @@ def check_mobile(frame, page):
             assert abs(boxes[0]["y"] - boxes[1]["y"]) < 2 and boxes[2]["y"] > boxes[0]["y"], boxes
             assert abs(boxes[2]["y"] - boxes[3]["y"]) < 2, boxes
             select_radio(frame, "Recoveries")
-            expect(risk).to_contain_text("Recovery from low")
+            expect_report(risk, "Recovery from low")
             assert risk.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
             select_radio(frame, "Concentration")
-            expect(risk).to_contain_text("22.48%")
+            expect_report(risk, "22.48%")
             frame.get_by_role("link", name="Behavior", exact=True).click()
             expect(frame.get_by_role("heading", name="Investor behavior", exact=True)).to_be_in_viewport()
             behavior = frame.get_by_role("region", name="Trading behavior")
-            expect(behavior).to_contain_text("+5.45%")
+            expect_report(behavior, "+5.45%")
             assert behavior.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
             select_radio(frame, "Trading pace")
-            expect(behavior).to_contain_text("4 fills")
+            expect_report(behavior, "4 fills")
             assert behavior.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
             select_radio(frame, "Sale timing")
-            expect(behavior).to_contain_text("+5.45%")
+            expect_report(behavior, "+5.45%")
             frame.get_by_role("link", name="What-If Lab", exact=True).click()
             expect(frame.get_by_role("heading", name="Advanced What-If Lab")).to_be_in_viewport()
             assert frame.get_by_role("button", name="Run experiment").bounding_box()["height"] >= 44
@@ -340,6 +346,99 @@ def check_lab(frame, page):
     print("What-If Lab timing, size, hold, mobile results, history and independent reset passed.", flush=True)
 
 
+def check_login(frame, page):
+    """Stop at the real sign-in page. No account, credentials or project are used."""
+    panel = frame.get_by_role("region", name="Personal portfolios")
+    toggle = panel.get_by_role("button", name=re.compile("^My portfolios"))
+    expect(toggle).to_contain_text("Guest")
+    expect(toggle).to_have_attribute("aria-expanded", "false")
+    if "--monitor" in sys.argv:
+        return
+    toggle.click()
+    sign_in = panel.get_by_role("button", name="Sign in with Puter", exact=True)
+    expect(sign_in).to_be_enabled(timeout=25_000)
+    with page.expect_popup(timeout=15_000) as opened:
+        sign_in.click()
+    popup = opened.value
+    try:
+        popup.wait_for_url(re.compile(r"^https://puter\.com/action/sign-in\?"), wait_until="domcontentloaded", timeout=30_000)
+    finally:
+        popup.close()
+    expect(panel).to_contain_text("Sign-in cancelled", timeout=10_000)
+    toggle.click()
+    print("Personal portfolios, Puter sign-in window and guest cancellation passed.", flush=True)
+
+
+def check_test_storage(context):
+    """Two isolated Streamlit sessions share only the fictional provider's ciphertext."""
+    phrase = "Only fictional test data"
+
+    def session(query):
+        tab = context.new_page()
+        tab.goto(APP_URL.rstrip("/") + "/?storage=test" + query)
+        expect(tab.get_by_text("Fictional storage for browser tests", exact=True)).to_be_visible()
+        panel = tab.get_by_role("region", name="Personal portfolios")
+        panel.get_by_role("button", name=re.compile("^My portfolios")).click()
+        panel.get_by_role("button", name="Sign in with Puter", exact=True).click()
+        expect(panel).to_contain_text("Signed in as Demo investor")
+        return tab, panel
+
+    first, desktop = session("&demo=statement")
+    desktop.get_by_label("Portfolio passphrase", exact=True).fill(phrase)
+    desktop.get_by_label("Confirm passphrase").fill(phrase)
+    desktop.get_by_role("button", name="Set passphrase").click()
+    desktop.get_by_label("Portfolio name").fill("July statement")
+    desktop.get_by_role("button", name="Save a copy").click()
+    expect(desktop).to_contain_text("Encrypted copy saved", timeout=15_000)
+    expect(desktop).to_contain_text("Saved copies · 1")
+    first.get_by_text("Transaction log", exact=True).click()
+    expect(desktop).to_contain_text("Run the analysis with your current inputs", timeout=15_000)
+    first.get_by_role("button", name="Run analysis", exact=True).click()
+    expect(desktop).to_contain_text("Save this transaction log", timeout=30_000)
+    desktop.get_by_label("Portfolio name").fill("Tech growth")
+    desktop.get_by_role("button", name="Save a copy").click()
+    expect(desktop).to_contain_text("Saved copies · 2", timeout=30_000)
+    first.close()
+
+    second, phone = session("")
+    second.set_viewport_size({"width": 320, "height": 844})
+    expect(phone).to_contain_text("Locked")
+    expect(phone).not_to_contain_text("July statement")
+    phone.get_by_label("Portfolio passphrase").fill("Incorrect test phrase")
+    phone.get_by_role("button", name="Unlock portfolios").click()
+    expect(phone).to_contain_text("Couldn’t unlock")
+    phone.get_by_label("Portfolio passphrase").fill(phrase)
+    phone.get_by_role("button", name="Unlock portfolios").click()
+    expect(phone).to_contain_text("Saved copies · 2")
+    assert phone.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+    for index in (0, 1):
+        phone.get_by_label("Choose a copy").select_option(index=index)
+        phone.get_by_role("button", name="Open copy").click()
+        phone.get_by_role("button", name="Open portfolio").click()
+        if index == 0:
+            expect(second.get_by_text(re.compile("^Offline prices through"))).to_be_visible(timeout=20_000)
+            expect(second.get_by_role("heading", name="Exports")).to_be_visible(timeout=30_000)
+        else:
+            expect(second.get_by_text("+21.00 USD", exact=True)).to_be_visible(timeout=15_000)
+            expect(second.get_by_text(re.compile("^This saved project uses fictional activity"))).to_be_visible()
+        toggle = phone.get_by_role("button", name=re.compile("^My portfolios"))
+        expect(toggle).to_have_attribute("aria-expanded", "false", timeout=20_000)
+        toggle.click()
+    phone.get_by_role("button", name="Delete copy").click()
+    phone.get_by_role("button", name="Cancel").click()
+    expect(phone).to_contain_text("Saved copies · 2")
+    phone.get_by_role("button", name="Delete copy").click()
+    phone.get_by_role("button", name="Delete this copy").click()
+    expect(phone).to_contain_text("Saved copies · 1")
+    phone.get_by_role("button", name="Sign out", exact=True).click()
+    phone.get_by_role("button", name="Sign out and clear").click()
+    expect(second.get_by_role("button", name="Build a portfolio")).to_be_visible(timeout=10_000)
+    expect(phone).to_contain_text("Guest")
+    expect(phone).not_to_contain_text("Tech growth")
+    second.close()
+    print("Two-session encrypted saves, locked library, both offline restores, deletion and sign-out passed.", flush=True)
+
+
 def main():
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(channel="chrome", executable_path=os.getenv("PORTFOLIO_BROWSER_EXECUTABLE"))
@@ -349,6 +448,14 @@ def main():
         expect(frame.get_by_role("button", name="Import broker CSV")).to_be_visible()
         expect(frame.get_by_text("Open a saved project", exact=True)).to_be_visible()
         expect(frame.locator("canvas.marks, svg.marks").first).to_be_visible(timeout=20_000)
+        check_login(frame, page)
+        if urlparse(APP_URL).hostname in ("localhost", "127.0.0.1") and "--monitor" not in sys.argv:
+            # A context created by browser.new_page() is restricted to its one tab.
+            storage_context = browser.new_context(viewport={"width": 1440, "height": 1050})
+            try:
+                check_test_storage(storage_context)
+            finally:
+                storage_context.close()
         sounds = frame.get_by_role("button", name="Interface sounds")
         expect(sounds).to_have_attribute("aria-pressed", "false")
         sounds.click()

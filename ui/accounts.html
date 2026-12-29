@@ -1,0 +1,60 @@
+<section aria-label="Personal portfolios">
+  <button id="toggle" aria-expanded="false" aria-controls="panel" type="button">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2ZM7 8V6a5 5 0 0 1 10 0v2M12 13v3"/></svg>
+    <strong>My portfolios</strong><span id="summary">Guest · Sign in</span>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+  </button>
+  <div id="panel" hidden>
+    <div id="guest" class="row">
+      <div class="grow"><h3>Your portfolios on any device</h3>
+        <p>Sign in with Puter to keep encrypted copies in your own cloud storage. A separate passphrase unlocks them. Nothing is saved automatically.</p>
+        <p>You can keep using the app as a guest and download offline files.</p>
+      </div>
+      <button class="primary" id="login" disabled>Sign in with Puter</button>
+    </div>
+    <div id="signed" hidden>
+      <div class="row">
+        <h3 class="grow" id="user"></h3>
+        <button id="refresh">Refresh list</button>
+        <button id="logout">Sign out</button>
+      </div>
+      <form id="unlock" hidden>
+        <p id="explain"></p>
+        <div class="row">
+          <label class="grow">Portfolio passphrase<input id="phrase" type="password" minlength="12" maxlength="256" autocomplete="current-password" required></label>
+          <label class="grow" id="repeat">Confirm passphrase<input id="again" type="password" autocomplete="new-password" maxlength="256"></label>
+          <button type="submit" class="primary" id="unlockButton">Unlock portfolios</button>
+        </div>
+      </form>
+      <div id="copies" hidden>
+        <div class="grid">
+          <div>
+            <h3 id="source">Save a copy</h3>
+            <p id="hint"></p>
+            <form class="row" id="save">
+              <label class="grow">Portfolio name<input id="name" type="text" maxlength="48" autocomplete="off" placeholder="e.g. Long term" required></label>
+              <button class="primary" type="submit">Save a copy</button>
+            </form>
+          </div>
+          <div>
+            <h3 id="count">Saved copies</h3>
+            <p id="empty">Your saved portfolios will appear here.</p>
+            <div id="list">
+              <label>Choose a copy<select id="choice"></select></label>
+              <div class="row">
+                <button id="open">Open copy</button>
+                <button id="remove">Delete copy</button>
+              </div>
+            </div>
+            <p id="missing"></p>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div id="confirm" hidden>
+      <p id="question"></p>
+      <div class="row"><button id="yes" class="primary"></button><button id="cancel">Cancel</button></div>
+    </div>
+    <p role="status" aria-live="polite" id="status"></p>
+  </div>
+</section>
