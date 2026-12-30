@@ -7,7 +7,7 @@ import numpy as np
 import pandas as pd
 
 from cashflows import AccountReturn, account_return
-from currencies import Currencies, FX_TICKER, valuation_prices
+from currencies import Currencies, fx_legs, require_rates, valuation_prices
 from orders import OrderBook, execute
 from sessions import Sessions
 from transactions import (
@@ -28,7 +28,7 @@ class ReplayInputs:
     marks: pd.DataFrame
     report_fx: pd.Series
     benchmark: pd.Series
-    exchange_rates: pd.Series
+    exchange_rates: pd.DataFrame
     benchmark_closes: pd.DatetimeIndex
 
 
@@ -78,9 +78,7 @@ def backtest(prices: pd.DataFrame, trades: list[Trade], benchmark: str, start, e
         raise QuoteError("Price data contains duplicate dates or tickers.")
     tickers = sorted({t for trade in trades if trade.date <= end for t in (*trade.sells, *trade.buys)})
     shared = set(tickers if valuation_symbols is None else valuation_symbols)
-    used = shared | {bench}
-    if currencies.needs_fx([*tickers, bench]):
-        used.add(FX_TICKER)
+    used = shared | {bench} | currencies.fx_tickers([*tickers, bench])
     prices = prices.sort_index().loc[:end, prices.columns.isin(used)].apply(pd.to_numeric, errors="coerce").astype(float)
     invalid = prices.notna() & ((prices <= 0) | ~np.isfinite(prices))
     if invalid.any().any():
@@ -182,8 +180,10 @@ def replay(inputs, trades):
                 event["External flow"], event["Fee"] = flow, fee
                 snapshots.append(event)
         except MissingQuotes as exc:
-            if pd.isna(inputs.exchange_rates.iloc[i]) and any(currencies.quote(t) != currencies.account for t in exc.tickers):
-                raise MissingQuotes((FX_TICKER,), f"No USD/TRY rate on or before {day.date()}.") from exc
+            legs = set()
+            for ticker in exc.tickers:
+                legs.update(fx_legs(currencies.quote(ticker), currencies.account))
+            require_rates(inputs.exchange_rates, day, legs)
             raise
         prior_values = {t: v * fx for t, v in values.items()}
         prior_cash = cash * fx

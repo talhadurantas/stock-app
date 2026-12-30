@@ -6,7 +6,8 @@ import streamlit as st
 
 from accounts import portfolio_library
 from appearance import footer, loading, navigation, shortcuts
-from onboarding import welcome, setup_form, set_setup
+from onboarding import international_example, welcome, setup_form, set_setup
+from international_view import market_help
 from results import show_results
 from statement_view import FILES, open_demo, show_statement, skip_key, statement_key
 from uploads import attach_upload, forget_upload, session_upload
@@ -194,13 +195,19 @@ def restore_project(filename, content, *, snapshot_only=False):
     except PortfolioError as exc:
         state.project_error = str(exc)
         return
+    apply_project(filename, project)
+
+
+def apply_project(filename, project):
+    state = st.session_state
     state.pop("project_error", None)
     state.last_opened_project = filename
     if isinstance(project, StatementProject):
         version = state.get("statement_version", 0)
-        for name in FILES:
+        for name in (*FILES, "fx.csv"):
             forget_upload(statement_key(name, version))
-            attach_upload(statement_key(name, version + 1), name, project.files[name])
+            if name in project.files:
+                attach_upload(statement_key(name, version + 1), name, project.files[name])
         state.statement_version = version + 1
         state.statement_currency = project.account
         state.statement_opening = project.opening
@@ -218,11 +225,12 @@ def restore_project(filename, content, *, snapshot_only=False):
     report = NATIVE if settings["account_currency"] == NATIVE else settings["report_currency"]
     state[f"hurdle_{report}"] = hurdle
     settings.setdefault("price_source", "Yahoo Finance")
+    settings.setdefault("compare_currencies", False)
     forget_upload(f"prices_{state.get('price_upload_version', 0)}")
     state.price_upload_version = state.get("price_upload_version", 0) + 1
     if project.prices is not None:
         attach_upload(f"prices_{state.price_upload_version}", "project_prices.csv", project.prices,
-                      last_session=project.last_session.date())
+                      last_session=project.last_session.date(), synthetic=project.synthetic)
         state.update(project.charts)
         state.replay_offline = True
     state.update(settings)
@@ -260,6 +268,10 @@ def project_controls(original=None, alternate=None, settings=None):
                                "portfolio_comparison.json", "application/json", key="save_project", on_click="ignore")
 
 
+def open_international():
+    apply_project("International example", international_example())
+
+
 def main():
     state = st.session_state
     if "workspace" not in state:
@@ -267,6 +279,8 @@ def main():
         state.workspace = "Brokerage statement" if demo in ("statement", "import", "income") else "Home"
         if demo == "income":
             state.statement_source = "Income example"
+        if demo == "international":
+            open_international()
         if demo == "import":
             state.statement_source = "Broker CSV"
             state.broker_demo = True
@@ -285,6 +299,13 @@ def main():
             setup_form()
         else:
             welcome()
+            with st.container(border=True):
+                st.markdown("**How did the same portfolio perform in dollars, lira, euros and Swiss francs?**")
+                st.caption("Explore four markets and a Swiss market holiday with fictional prices. No download required.")
+                ready = "editor_seed" not in state or st.checkbox("Replace my current transaction log and scenario with the example",
+                                                                  key="replace_international")
+                st.button("Try the international example", icon=":material/public:", key="international_demo",
+                          on_click=open_international, disabled=not ready)
             project_controls()
     else:
         set_setup(False)
@@ -317,7 +338,7 @@ def transaction_workspace(jump):
     if state.pop("remount_log", False):
         for key in ("starting_cash", "cash_rate", "start_date", "end_date", "benchmark",
                     "price_source", "account_currency", "report_currency", "currency_overrides",
-                    "hurdle_USD", "hurdle_TRY", "hurdle_As quoted"):
+                    "compare_currencies", *(f"hurdle_{code}" for code in (*SUPPORTED, NATIVE))):
             if key in state:
                 state[key] = state[key]
     # Fill this area after validation so a completed analysis appears above the editor.
@@ -333,6 +354,14 @@ def transaction_workspace(jump):
                               max_value=date.today(), key="start_date", persist_state="session")
         end = st.date_input("End date", min_value=date(1900, 1, 1),
                             max_value=date.today(), key="end_date", persist_state="session")
+    with st.grid(columns=2, min_column_width=225):
+        report_ccy = st.selectbox("Report in", SUPPORTED, disabled=account_ccy == NATIVE, key="report_currency",
+                                  persist_state="session", help="Revalue the same trades, fees, flows and benchmark.")
+        compare_fx = st.toggle("Compare all four currencies", key="compare_currencies", persist_state="session",
+                               disabled=account_ccy == NATIVE,
+                               help="Include the three USD exchange rates in the same price request or uploaded history.")
+    report = NATIVE if account_ccy == NATIVE else report_ccy
+    compare_fx = compare_fx and account_ccy != NATIVE
     with st.expander("Advanced settings", icon=":material/tune:", expanded=state.get("price_source") == "Adjusted-close CSV"):
         source = st.selectbox("Price history", ["Yahoo Finance", "Adjusted-close CSV"],
                               key="price_source", persist_state="session")
@@ -346,22 +375,19 @@ def transaction_workspace(jump):
                 st.caption(f"Offline prices through {cutoff}. Replace the CSV or switch to Yahoo Finance for later prices.")
             else:
                 st.caption("Use Date, Ticker, Adjusted close. Include native prices for the holdings and benchmark, "
-                           "plus TRY=X for USD/TRY conversions.")
+                           "plus TRY=X, EUR=X or CHF=X as needed. Each FX quote gives units per US dollar.")
         bench = symbol(st.text_input("Benchmark ticker", key="benchmark", persist_state="session"))
         rate = st.number_input("Annual cash interest (%)", min_value=0.0, max_value=100.0,
                                step=0.25, key="cash_rate", persist_state="session")
-        report_ccy = st.selectbox("Report in", SUPPORTED, disabled=account_ccy == NATIVE,
-                                  key="report_currency", persist_state="session")
-        report = NATIVE if account_ccy == NATIVE else report_ccy
         key = f"hurdle_{report}"
         state.setdefault(key, rate if account_ccy == report else 0.0)
         hurdle = st.number_input(f"Annual risk-free rate (%) · {report}", min_value=-99.99, step=0.25,
                                  key=key, persist_state="session",
                                  help="Annual assumption for Sharpe and Sortino in the reporting currency.")
         with st.expander("Ticker currencies"):
-            st.caption("Istanbul (.IS) listings use TRY. US symbols use USD. Declare other USD or TRY listings below.")
+            market_help()
             overrides = st.text_input("Quote currency overrides", key="currency_overrides",
-                                      placeholder="XYZ=TRY, ABC=USD", persist_state="session")
+                                      placeholder="ABC.SW=EUR, XYZ.DE=USD", persist_state="session")
         st.subheader("Chart settings")
         state.setdefault("markers", True)
         state.setdefault("rolling_benchmark", True)
@@ -373,15 +399,19 @@ def transaction_workspace(jump):
             st.write("Each trade executes at the next close of its own exchange. "
                      "Sales fund purchases at the same or a later exchange close. Ties follow log order. "
                      "Prices include split and dividend adjustments. Cash compounds once per account-market session, "
-                     "using 252 sessions per year. Prices and the benchmark use the last available USD/TRY close "
-                     "on or before each valuation date when conversion is needed. Trades use fractional positions. "
+                     "using 252 sessions per year. FX uses the last available daily rate for each currency "
+                     "on or before each valuation date. Cross rates use USD. Trades use fractional positions. "
                      "Fees are charged as entered. Deposits and withdrawals change the account balance at the execution close.")
+    synthetic = getattr(uploaded_prices, "synthetic", False)
+    if synthetic:
+        st.info("Fictional international example · The Swiss market closed for August 1. A sale requested that day "
+                "waits for the next session. The four returns use the same trades and different reporting currencies.")
     st.caption(f"Benchmark {bench} · {source} · Adjusted closes · Report in {report} · Cash interest {rate:g}% · Risk-free rate {hurdle:g}%")
     edited = editor()
     alternate = scenario_editor(edited)
     settings = dict(start_date=start, end_date=end, benchmark=bench, cash_rate=rate, starting_cash=initial_cash,
                     account_currency=account_ccy, report_currency=report_ccy, currency_overrides=overrides, risk_free_rate=hurdle,
-                    price_source=source)
+                    price_source=source, compare_currencies=compare_fx)
     scenario_trades = None
     scenario_error = None
     if alternate is not None:
@@ -408,7 +438,7 @@ def transaction_workspace(jump):
     variant_signature = None if alternate is None else (export_log(alternate), tuple(sorted(skipped_rows(alternate))))
     price_bytes = uploaded_prices.getvalue() if uploaded_prices is not None else None
     price_digest = sha256(price_bytes).digest() if price_bytes is not None else None
-    signature = (6, export_log(edited), variant_signature, price_digest, valuation_end, *settings.values())
+    signature = (7, export_log(edited), variant_signature, price_digest, valuation_end, *settings.values())
     reopen = state.pop("replay_offline", False)
     run = action.button("Run analysis", key="run", type="primary", disabled=error is not None)
     if run or (reopen and error is None and price_bytes is not None):
@@ -420,7 +450,8 @@ def transaction_workspace(jump):
             with report_area, loading(message + " Replaying transactions…"):
                 snapshot = read_price_history(price_bytes) if price_bytes is not None else None
                 results = analyze_scenarios(trades, scenario_trades, bench, start, valuation_end, rate, initial_cash, currencies,
-                                            cached_download=get_prices, clear_cache=get_prices.clear, price_history=snapshot)
+                                            cached_download=get_prices, clear_cache=get_prices.clear, price_history=snapshot,
+                                            compare_currencies=compare_fx)
             original, variant, replay_error = results
             st.session_state.analysis = (signature, (original, variant, scenario_error or replay_error))
         except PortfolioError as exc:
@@ -437,8 +468,9 @@ def transaction_workspace(jump):
                              ("Account", "account-value-and-investment-gain"), ("Trade ranking", "decision-impact"),
                              ("Exports", "exports"), ("Settings", "portfolio-settings"), ("Edit log", "transaction-log")])
             with report_area:
-                show_results(*results, bench, rate, hurdle / 100, markers, shade, compare, logarithmic, edited, source)
-                project = save_log_snapshot(edited, alternate, settings, state, results[0])
+                show_results(*results, bench, rate, hurdle / 100, markers, shade, compare, logarithmic, edited,
+                             "Fictional example" if synthetic else source, compare_fx=compare_fx)
+                project = save_log_snapshot(edited, alternate, settings, state, results[0], synthetic=synthetic)
                 st.download_button("Save offline project", project,
                                    "portfolio_project.json", "application/json", key="offline_log", on_click="ignore",
                                    help="Includes the logs, chart settings, benchmark, prices and FX. " + PRIVACY)

@@ -32,7 +32,8 @@ def conversion(row, account):
     currency = row["Currency"].upper()
     fx = number(row, "FX", positive=True)
     if currency not in SUPPORTED or (currency == account and fx != 1):
-        raise PortfolioError("Use USD or TRY and enter FX as account currency per quote currency (1 for the same currency).")
+        raise PortfolioError("Use USD, TRY, EUR or CHF and enter FX as account currency per quote currency "
+                             "(1 for the same currency).")
     return currency, fx
 
 
@@ -57,7 +58,7 @@ class Fill:
 
 def read_fills(data, account):
     if account not in SUPPORTED:
-        raise PortfolioError("Choose USD or TRY as the statement account currency.")
+        raise PortfolioError("Choose USD, TRY, EUR or CHF as the statement account currency.")
     fills = []
     for line, row in csv_rows(data, FILL_COLUMNS, optional=("ExDate",)):
         try:

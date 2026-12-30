@@ -55,6 +55,8 @@ def save_project(original, scenario, settings):
         cfg["price_source"] = settings["price_source"]
     if "risk_free_rate" in settings:
         cfg["risk_free_rate"] = settings["risk_free_rate"]
+    if "compare_currencies" in settings:
+        cfg["compare_currencies"] = settings["compare_currencies"]
     cfg["start_date"] = cfg["start_date"].isoformat()
     cfg["end_date"] = cfg["end_date"].isoformat()
     payload = {"format": FORMAT, "version": VERSION, "price_basis": ADJUSTED,
@@ -84,6 +86,11 @@ def read_project(data):
             raise PortfolioError("Choose a Portfolio Visualizer comparison file.")
         check_basis(saved, ADJUSTED)
         settings = {key: saved["settings"][key] for key in SETTING_KEYS}
+        if "compare_currencies" in saved["settings"]:
+            compare = saved["settings"]["compare_currencies"]
+            if type(compare) is not bool:
+                raise PortfolioError("Invalid currency comparison setting.")
+            settings["compare_currencies"] = compare
         if "price_source" in saved["settings"]:
             if saved["settings"]["price_source"] not in ("Yahoo Finance", "Adjusted-close CSV"):
                 raise PortfolioError("Unknown saved price history source.")

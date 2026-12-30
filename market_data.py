@@ -3,7 +3,7 @@
 import pandas as pd
 import yfinance as yf
 
-from currencies import Currencies, FX_TICKER
+from currencies import Currencies, FX_TICKERS, NATIVE
 from transactions import csv_rows, money, parse_date, symbol
 from portfolio import MissingQuotes, PortfolioError, QuoteError, backtest, quoted_symbols
 
@@ -59,24 +59,26 @@ def analyze_portfolio(trades, benchmark, start, end, cash_rate, *, cached_downlo
 
 
 def analyze_scenarios(trades, scenario, benchmark, start, end, cash_rate, initial_cash, currencies, *,
-                      cached_download=load_prices, clear_cache=None, price_history=None):
+                      cached_download=load_prices, clear_cache=None, price_history=None, compare_currencies=False):
     """Replay both versions against one price snapshot. A bad alternative leaves the original available."""
     if not trades:
         raise PortfolioError("Add a transaction to the original log.")
     tickers = set(quoted_symbols(trades, benchmark, end))
-    need_fx = currencies.needs_fx(tickers)
+    needed = currencies.fx_tickers(tickers)
     scenario_error = None
     if scenario is not None:
         extra = set(quoted_symbols(scenario, benchmark, end))
         try:
-            extra_fx = currencies.needs_fx(extra)
+            extra_fx = currencies.fx_tickers(extra)
         except PortfolioError as exc:
             scenario, scenario_error = None, str(exc)
         else:
             tickers.update(extra)
-            need_fx = need_fx or extra_fx
-    if need_fx:
-        tickers.add(FX_TICKER)
+            needed.update(extra_fx)
+    tickers.update(needed)
+    required_history = sorted(tickers)
+    if compare_currencies and currencies.account != NATIVE:
+        tickers.update(FX_TICKERS.values())
     tickers = tuple(sorted(tickers))
     funding = trades[0].date
     fetch_from = (funding - pd.Timedelta(days=30)).date()
@@ -93,7 +95,7 @@ def analyze_scenarios(trades, scenario, benchmark, start, end, cash_rate, initia
                 prices = cached_download(tickers, fetch_from, end)
             original = backtest(prices, trades, benchmark, start, end, cash_rate, **settings)
             if price_history is not None:
-                supplied_through = prices.reindex(columns=tickers).dropna(how="all").index.max()
+                supplied_through = prices.reindex(columns=required_history).dropna(how="all").index.max()
                 if original.ledger.index[-1] > supplied_through:
                     raise QuoteError(f"The uploaded history ends on {supplied_through.date()}. "
                                      "Select an earlier end date or supply later prices.")
