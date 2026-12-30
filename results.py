@@ -19,6 +19,7 @@ from decision_view import auto_compare, prepare_decisions, rate_text, return_not
 from decisions import balance_changes, decision_orders, portfolio_decisions, prior_closes
 from insight_view import show_insights
 from insights import build_report
+from international_view import show_currencies
 from lab_view import show_lab
 from replay_view import log_player
 from risk_view import show_risk
@@ -119,7 +120,8 @@ def transaction_table(view):
     st.dataframe(events.round({col: 3 for col in events.select_dtypes("number")}), hide_index=True)
 
 
-def show_results(result, alternative, scenario_error, bench, cash_rate, risk_free_rate, markers, shade, compare_rolling, logarithmic, draft, price_source):
+def show_results(result, alternative, scenario_error, bench, cash_rate, risk_free_rate, markers, shade,
+                 compare_rolling, logarithmic, draft, price_source, *, compare_fx=False):
     ledger = result.ledger
     first, last = ledger.index[0].date(), ledger.index[-1].date()
     if alternative is not None:
@@ -152,6 +154,11 @@ def show_results(result, alternative, scenario_error, bench, cash_rate, risk_fre
     show_no_orders(result.no_orders)
     if scenario_error:
         st.error("What-if scenario: " + scenario_error)
+    run_views = {"Portfolio": result}
+    if alternative is not None:
+        run_views["Scenario"] = alternative
+    if compare_fx or any(v.inputs.currencies.needs_fx([*v.positions.columns, bench]) for v in run_views.values()):
+        show_currencies(run_views, result.currency, result.source_prices, compare=compare_fx, key="log")
     trades = len(decision_orders(result))
     automatic = auto_compare(trades, len(result.inputs.sessions.days), len(result.positions.columns), len(result.trades))
     decisions = prepare_decisions("log", lambda: portfolio_decisions(result), automatic=automatic)
@@ -181,9 +188,6 @@ def show_results(result, alternative, scenario_error, bench, cash_rate, risk_fre
     st.altair_chart(growth_chart(result, alternative, markers=markers, shade=shade, logarithmic=logarithmic),
                     width="stretch")
     st.caption(f"Drag or scroll to zoom the time axis. Hover over a trade marker for orders and cash in {result.currency}.")
-    run_views = {"Portfolio": result}
-    if alternative is not None:
-        run_views["Scenario"] = alternative
     st.subheader("Account value and investment gain")
     account_rows = []
     for label, view in run_views.items():

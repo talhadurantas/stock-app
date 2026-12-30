@@ -212,8 +212,8 @@ def broker_prices(activity, account, uploaded, balances, *, guided=False):
         with st.expander("Build a closing price worksheet", expanded=bool(missing)):
             full = st.checkbox("Include daily market sessions", key="broker_daily_" + version)
             if full:
-                st.caption("Suggested dates use Istanbul sessions for .IS and New York sessions for standard US symbols. "
-                           "Check each market’s trading calendar. Full exits stay on the sheet for what-if analysis.")
+                st.caption("Suggested dates use the listing’s exchange, including SIX (.SW), Xetra (.DE), Istanbul "
+                           "(.IS) and New York. Check the market calendar. Full exits stay on the sheet for what-if analysis.")
             try:
                 sheet = plan.worksheet(full)
             except PortfolioError as exc:

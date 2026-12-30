@@ -18,7 +18,9 @@ AUTO = "Detect automatically"
 GENERIC = "English or Turkish CSV"
 IBKR = "Interactive Brokers Flex · stocks"
 T212 = "Trading 212 Invest"
-ZONES = ("Europe/Istanbul", "America/New_York", "UTC")
+ZONES = ("Europe/Istanbul", "America/New_York", "UTC", "Europe/Zurich", "Europe/Berlin", "Europe/Paris",
+         "Europe/Amsterdam", "Europe/Brussels", "Europe/Rome", "Europe/Madrid", "Europe/Lisbon",
+         "Europe/Helsinki", "Europe/Vienna")
 DATE_NAMES = ("Date", "Trade date", "Execution date", "Transaction date", "İşlem Tarihi", "Tarih")
 TIME_NAMES = ("Time", "Trade time", "Execution time", "İşlem Saati", "Saat")
 ALIASES = {

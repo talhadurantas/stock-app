@@ -19,6 +19,8 @@ from income import uncertain_income
 from income_view import show_income, show_mismatch
 from insight_view import show_insights
 from insights import build_report, price_context
+from international import read_fx_history
+from international_view import show_currencies
 from lab_view import show_lab
 from offline import PRIVACY, save_statement_snapshot
 from replay_view import statement_player
@@ -92,7 +94,28 @@ def income_example():
     return files
 
 
+def comparison_rates(version):
+    """Optional reporting data is independent of the broker's booked exchange rates."""
+    with st.expander("Compare currencies with your own rates"):
+        st.write("Optional · Supply daily rates in units per US dollar. Include a rate on or before the "
+                 "first activity for each currency you want to compare, including your account currency "
+                 "if it is outside USD. Earlier rates carry forward on missing dates.")
+        st.caption("The comparison uses these rates only after reconciliation. Fills and daily closes still "
+                   "need the broker's FX in account currency per unit of the quote currency.")
+        st.download_button("FX history template", (EXAMPLE.parent / "international" / "fx.csv").read_bytes(),
+                           "fx.csv", "text/csv", key="template_fx", on_click="ignore")
+        file = session_upload("FX history CSV", statement_key("fx.csv", version),
+                              help="Date, Ticker, Rate · TRY=X, EUR=X and CHF=X. Template rates are fictional.")
+        if file is not None:
+            try:
+                return read_fx_history(file.getvalue())
+            except PortfolioError as exc:
+                st.warning(f"Currency comparison paused. {exc} The invalid FX file will be excluded from saves.")
+    return None
+
+
 def show_statement():
+    rates = None
     source = st.radio("Statement source", ["Synthetic example", "Upload my CSVs", "Broker CSV", "Income example"],
                       horizontal=True, key="statement_source", persist_state="session")
     sample = source in ("Synthetic example", "Income example")
@@ -148,6 +171,7 @@ def show_statement():
             activity = file.getvalue() if file is not None else None
         uploads = [session_upload(FILES[name], statement_key(name, version)) for name in ("closes.csv", "balances.csv")]
         prices, balances = [file.getvalue() if file is not None else None for file in uploads]
+        rates = comparison_rates(version)
     if broker and activity is not None:
         try:
             prices = broker_prices(activity, account, prices, balances, guided=guided)
@@ -244,6 +268,11 @@ def show_statement():
                 st.caption(f"The biggest drop from a previous high was {abs(decline):.2f} percentage points {change} "
                            f"in the what-if portfolio ({-summary.iloc[1, 2]:.2f}% versus {-summary.iloc[0, 2]:.2f}%).")
         show_income(views, account)
+        if rates is not None:
+            if matched["Match"].all():
+                show_currencies(views, account, rates, compare=True, key="statement")
+            else:
+                st.info("Match the closing statement to unlock currency comparisons.")
         with st.container(border=True):
             replay_anchor()
             measure = st.radio("Chart measure", ["Balance", "Performance per 100"], horizontal=True,
@@ -278,10 +307,14 @@ def show_statement():
                   reconciled=matched["Match"].all())
     show_lab(original, account, statement=(fills, closes, opening),
              snapshot=(*snapshot, sha256(balances).digest()), reconciled=matched["Match"].all())
-    project = save_statement_snapshot(account, opening, activity, prices, balances, skipped, synthetic)
+    fx_history = None
+    if rates is not None:
+        fx_history = rates.stack().dropna().rename("Rate").to_csv(date_format="%Y-%m-%d").encode()
+    project = save_statement_snapshot(account, opening, activity, prices, balances, skipped, synthetic,
+                                      fx_history=fx_history)
     st.download_button("Save offline project", project,
                        "statement_project.json", "application/json", key="offline_statement", on_click="ignore",
-                       help="Includes activity, closing prices, balances, opening cash and skipped trades. " + PRIVACY)
+                       help="Includes activity, closes, balances, opening cash, skipped trades and any valid FX history. " + PRIVACY)
     st.subheader("Statement reconciliation")
     st.caption(f"Closing cash in {account} and shares as of {end.date()}.")
     if matched["Match"].all():

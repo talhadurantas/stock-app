@@ -2,12 +2,15 @@
 
 from datetime import date
 from math import isfinite
+from pathlib import Path
 
 import pandas as pd
 import streamlit as st
 
 from charts import statement_chart
 from currencies import SUPPORTED
+from offline import LogProject
+from projects import duplicate_log
 from statement_view import EXAMPLE, open_demo
 from statements import read_balances, read_closes, read_fills, replay_statement
 from transactions import LOG_COLUMNS, PortfolioError, parse_log
@@ -17,6 +20,21 @@ from uploads import forget_upload
 def open_broker():
     st.session_state.workspace = "Brokerage statement"
     st.session_state.statement_source = "Broker CSV"
+
+
+def international_example():
+    """Show one funded basket under four reporting currencies, always with bundled prices."""
+    start, end = date(2024, 7, 30), date(2024, 8, 5)
+    original = initial_row(start, 9000., "DEMOUS,DEMOTR.IS,DEMOEU.DE,DEMOCH.SW", "25,25,25,25")
+    scenario = duplicate_log(original)
+    scenario.loc[1] = {**dict.fromkeys(LOG_COLUMNS, ""), "Skip": False, "Date": "2024-08-01",
+                       "Action": "Sell", "Sell": "DEMOCH.SW"}
+    settings = dict(start_date=start, end_date=end, benchmark="DEMOINDEX", cash_rate=0., starting_cash=9000.,
+                    account_currency="CHF", report_currency="CHF", currency_overrides="", risk_free_rate=0.,
+                    price_source="Adjusted-close CSV", compare_currencies=True)
+    prices = (Path(__file__).parent / "examples" / "international" / "prices.csv").read_bytes()
+    charts = dict(markers=True, shade=True, rolling_benchmark=True, log_chart=False)
+    return LogProject(original, scenario, settings, prices, charts, pd.Timestamp(end), synthetic=True)
 
 
 def set_setup(active):
@@ -61,7 +79,8 @@ def create_log():
     state.compare_scenario = False
     state.update(start_date=state.new_date, end_date=date.today(), starting_cash=state.new_amount,
                  account_currency=state.new_currency, report_currency=state.new_currency,
-                 cash_rate=0., price_source="Yahoo Finance", currency_overrides="", benchmark="SPY")
+                 cash_rate=0., price_source="Yahoo Finance", currency_overrides="", benchmark="SPY",
+                 compare_currencies=False)
     state[f"hurdle_{state.new_currency}"] = 0.
     state.workspace = "Transaction log"
     state.editor_message = "Your opening position is ready. Add any later trades or run the analysis."
@@ -77,9 +96,9 @@ def setup_form():
                           min_value=date(1900, 1, 1), max_value=date.today(), key="new_date")
             st.number_input("Starting amount", min_value=0., value=None, placeholder="1,000", key="new_amount")
             st.selectbox("Currency", SUPPORTED, key="new_currency")
-        st.text_input("Opening tickers (optional)", placeholder="AAPL, THYAO.IS", key="new_symbols",
+        st.text_input("Opening tickers (optional)", placeholder="AAPL, THYAO.IS, NESN.SW, SAP.DE", key="new_symbols",
                       help="Separate symbols with commas. Leave blank to start entirely in cash.")
-        st.text_input("Allocation percentages (optional)", placeholder="50, 30", key="new_weights")
+        st.text_input("Allocation percentages (optional)", placeholder="50, 30, 10, 10", key="new_weights")
         st.caption("Enter one percentage per ticker. Anything left stays in cash. "
                    "Blank percentages split the full amount equally among the tickers.")
         if "editor_seed" in st.session_state:

@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 import pandas as pd
 
+from international import read_fx_history
 from market_data import read_price_history
 from projects import ADJUSTED, FORMAT, UNADJUSTED, VERSION, check_basis, read_project, save_project
 from statements import read_balances, read_closes, read_fills, replay_statement
@@ -25,6 +26,7 @@ class LogProject:
     prices: bytes | None = None
     charts: dict | None = None
     last_session: pd.Timestamp | None = None
+    synthetic: bool = False
 
 
 @dataclass
@@ -42,7 +44,7 @@ def encode(payload):
     return json.dumps(payload, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode()
 
 
-def save_log_snapshot(original, scenario, settings, charts, result):
+def save_log_snapshot(original, scenario, settings, charts, result, *, synthetic=False):
     # Retain native closes rather than converted position values, so edits and
     # skipped trades still replay using the same market observations.
     prices = result.source_prices.copy()
@@ -52,12 +54,13 @@ def save_log_snapshot(original, scenario, settings, charts, result):
     text = prices.rename("Adjusted close").to_csv(date_format="%Y-%m-%d")
     return encode({"format": OFFLINE, "version": VERSION, "workspace": "log", "price_basis": ADJUSTED,
                    "comparison": json.loads(save_project(original, scenario, settings)),
-                   "charts": {k: charts[k] for k in CHARTS}, "prices": text,
+                   "charts": {k: charts[k] for k in CHARTS}, "prices": text, "synthetic": synthetic,
                    "last_session": result.returns.end.date().isoformat()})
 
 
-def save_statement_snapshot(account, opening, activity, prices, balances, skipped, synthetic):
+def save_statement_snapshot(account, opening, activity, prices, balances, skipped, synthetic, *, fx_history=None):
     return encode({"format": OFFLINE, "version": VERSION, "workspace": "statement", "price_basis": UNADJUSTED,
+                   **({"fx.csv": fx_history.decode("utf-8-sig")} if fx_history else {}),
                    "account": account, "opening": opening, "skipped": skipped, "synthetic": synthetic,
                    "fills.csv": activity.decode("utf-8-sig"), "closes.csv": prices.decode("utf-8-sig"),
                    "balances.csv": balances.decode("utf-8-sig")})
@@ -65,6 +68,9 @@ def save_statement_snapshot(account, opening, activity, prices, balances, skippe
 
 def _statement(payload):
     files = {key: payload[key].encode() for key in ("fills.csv", "closes.csv", "balances.csv")}
+    if "fx.csv" in payload:
+        files["fx.csv"] = payload["fx.csv"].encode()
+        read_fx_history(files["fx.csv"])
     account, opening = payload["account"], payload["opening"]
     skipped, synthetic = payload["skipped"], payload["synthetic"]
     if type(opening) not in (int, float) or type(synthetic) is not bool:
@@ -111,7 +117,10 @@ def open_project(content, *, snapshot_only=False):
                 or history.index.max() > last):
             raise PortfolioError("The snapshot does not match the saved dates.")
         settings["price_source"] = "Adjusted-close CSV"
-        return LogProject(original, scenario, settings, prices, charts, last)
+        synthetic = obj.get("synthetic", False)
+        if type(synthetic) is not bool:
+            raise PortfolioError("Invalid price history example flag.")
+        return LogProject(original, scenario, settings, prices, charts, last, synthetic)
     except PortfolioError:
         raise
     except (ValueError, KeyError, TypeError, AttributeError, OverflowError, RecursionError) as exc:

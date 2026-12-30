@@ -9,11 +9,12 @@ def forget_upload(key):
     st.session_state.pop("retained_" + key, None)
 
 
-def attach_upload(key, name, content, *, last_session=None):
+def attach_upload(key, name, content, *, last_session=None, synthetic=False):
     """A restored attachment behaves like a file retained across workspace switches."""
     file = BytesIO(content)
     file.name = name
     file.last_session = last_session
+    file.synthetic = synthetic
     st.session_state["retained_" + key] = file
 
 

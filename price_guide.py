@@ -8,6 +8,7 @@ from itertools import groupby
 
 import pandas as pd
 
+from currencies import EXCHANGES
 from sessions import exchange_closes, venue
 from statements import CLOSE_COLUMNS, read_close_data
 from transactions import PortfolioError, csv_rows, parse_date, symbol
@@ -49,7 +50,7 @@ class PricePlan:
             # Beyond a full exit, prices are still useful for hold-instead comparisons.
             for ticker, start in self.first.items():
                 market = venue(ticker)
-                if market not in ("XNYS", "XIST"):
+                if market not in EXCHANGES:
                     continue
                 if self.end.year - start.year > 100:
                     raise PortfolioError("Choose a shorter period to build a daily worksheet.")

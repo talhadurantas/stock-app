@@ -5,16 +5,13 @@ from functools import lru_cache
 import exchange_calendars as xcals
 import pandas as pd
 
+from currencies import CASH_MARKETS, EXCHANGES, NATIVE, listing
 from transactions import PortfolioError, QuoteError
 
 
 def venue(ticker):
-    if ticker.endswith(".IS"):
-        return "XIST"
-    if "." not in ticker and not ticker.endswith("=X"):
-        return "XNYS"
-    # An override may specify a currency without identifying an exchange.
-    return ticker
+    market = listing(ticker)
+    return market[1] if market else ticker
 
 
 @lru_cache(maxsize=24)
@@ -29,12 +26,13 @@ def exchange_closes(exchange, first_year, last_year):
 class Sessions:
     def __init__(self, prices, tickers, account_currency, start, end):
         markets = {venue(t) for t in tickers}
-        self.cash_market = "XIST" if account_currency == "TRY" or (
-            account_currency == "As quoted" and markets == {"XIST"}) else "XNYS"
+        self.cash_market = CASH_MARKETS.get(account_currency, "XNYS")
+        if account_currency == NATIVE and len(markets) == 1 and markets <= EXCHANGES.keys():
+            self.cash_market = next(iter(markets))
         self.closes = {}
         now = pd.Timestamp.now(tz="UTC").tz_localize(None)
         for market in markets | {self.cash_market}:
-            if market in ("XIST", "XNYS"):
+            if market in EXCHANGES:
                 times = exchange_closes(market, start.year, end.year).loc[start:end]
             else:
                 # Without exchange metadata the observed sessions are the supported history.
@@ -51,7 +49,7 @@ class Sessions:
 
     def next_close(self, market, earliest):
         times = self.closes[market]
-        if times.empty and market not in ("XIST", "XNYS"):
+        if times.empty and market not in EXCHANGES:
             # Route an entirely absent symbol to the normal missing-quote retry.
             times = self.closes[self.cash_market]
         i = times.searchsorted(earliest)

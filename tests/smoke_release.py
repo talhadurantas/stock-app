@@ -50,12 +50,13 @@ def wait_for_render(frame):
     expect(frame.get_by_role("button", name="Stop", exact=True)).to_be_hidden(timeout=30_000)
 
 
-def replay(frame, original, skip, start, end, initial, rate, *, name, report="USD"):
+def replay(frame, original, skip, start, end, initial, rate, *, name, report="USD", compare_currencies=False):
     from projects import duplicate_log, save_project
     variant = duplicate_log(original)
     variant.loc[skip - 1, "Skip"] = True
     settings = dict(start_date=start, end_date=end, benchmark="SPY", cash_rate=rate, starting_cash=initial,
-                    account_currency="USD", report_currency=report, currency_overrides="")
+                    account_currency="USD", report_currency=report, currency_overrides="",
+                    compare_currencies=compare_currencies)
     blob = save_project(original, variant, settings)
     wait_for_render(frame)
     uploader = frame.locator('[data-testid="stFileUploader"]').filter(has_text="Saved comparison JSON")
@@ -512,6 +513,23 @@ def check_income(page):
     print("Income example passed. July 9 +23 USD, July 5 +21 USD, unknown ex-date flagged on mobile.", flush=True)
 
 
+def check_international(page):
+    frame = live_frame(page)
+    frame.get_by_role("button", name="Try the international example", exact=True).click()
+    card = frame.get_by_role("region", name="Currency comparison")
+    expect_report(card, "+15.50%", timeout=30_000)
+    for value in ("+5.00%", "+10.25%", "-0.83%", "8,925.00 CHF", "10,500.00 USD"):
+        expect_report(card, value)
+    expect(frame.get_by_role("heading", name="Exports", exact=True)).to_be_visible(timeout=30_000)
+    wait_for_render(frame)
+    page.set_viewport_size({"width": 320, "height": 844})
+    expect(card).to_be_visible()
+    assert card.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+    frame.get_by_text("Exchange rates and currency details", exact=True).click()
+    expect(frame.get_by_role("button", name="Download currency comparison")).to_be_visible()
+    print("International example passed. USD +5.00%, TRY +15.50%, EUR +10.25%, CHF -0.83%, mobile and export.", flush=True)
+
+
 def main():
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(channel="chrome", executable_path=os.getenv("PORTFOLIO_BROWSER_EXECUTABLE"))
@@ -532,6 +550,11 @@ def main():
             check_income(income)
         finally:
             income.close()
+        international = browser.new_page(viewport={"width": 1440, "height": 1050})
+        try:
+            check_international(international)
+        finally:
+            international.close()
         if urlparse(APP_URL).hostname in ("localhost", "127.0.0.1") and "--monitor" not in sys.argv:
             # A context created by browser.new_page() is restricted to its one tab.
             storage_context = browser.new_context(viewport={"width": 1440, "height": 1050})
@@ -698,6 +721,18 @@ def main():
             assert "+2.18 per 100" in tech, tech
             assert "+1.00 per 100" in lira and "+0.96 pp" in lira, lira
         print("Mixed AAPL and THYAO.IS with the benchmark in TRY:", lira, flush=True)
+        europe = table([("2024-03-04", "Initial", "", "SAP.DE,NESN.SW", "40,40"),
+                        ("2024-03-06", "Fee", "", "", "")])
+        europe.loc[1, "Amount"] = "10"
+        outcome = replay(frame, europe, 2, date(2024, 3, 4), date(2024, 3, 6), 1000, 0,
+                         name="europe", report="CHF", compare_currencies=True)
+        assert outcome.startswith("Scenario minus original: +"), outcome
+        expect(frame.get_by_text(re.compile("^Amounts in CHF"))).to_be_visible()
+        currencies = frame.get_by_role("region", name="Currency comparison")
+        expect_report(currencies, "CHF · Report")
+        expect(currencies).not_to_contain_text("Check ")
+        expect(attribution).to_contain_text("CHF")
+        print("Mixed SAP.DE and NESN.SW passed in CHF with four complete currency comparisons.", flush=True)
         browser.close()
 
 
