@@ -20,6 +20,7 @@ from decisions import balance_changes, decision_orders, portfolio_decisions, pri
 from insight_view import show_insights
 from insights import build_report
 from international_view import show_currencies
+from power_view import show_power
 from lab_view import show_lab
 from replay_view import log_player
 from risk_view import show_risk
@@ -121,7 +122,7 @@ def transaction_table(view):
 
 
 def show_results(result, alternative, scenario_error, bench, cash_rate, risk_free_rate, markers, shade,
-                 compare_rolling, logarithmic, draft, price_source, *, compare_fx=False):
+                 compare_rolling, logarithmic, draft, price_source, *, compare_fx=False, end=None):
     ledger = result.ledger
     first, last = ledger.index[0].date(), ledger.index[-1].date()
     if alternative is not None:
@@ -157,8 +158,10 @@ def show_results(result, alternative, scenario_error, bench, cash_rate, risk_fre
     run_views = {"Portfolio": result}
     if alternative is not None:
         run_views["Scenario"] = alternative
+    currencies = None
     if compare_fx or any(v.inputs.currencies.needs_fx([*v.positions.columns, bench]) for v in run_views.values()):
-        show_currencies(run_views, result.currency, result.source_prices, compare=compare_fx, key="log")
+        currencies = show_currencies(run_views, result.currency, result.source_prices, compare=compare_fx, key="log")
+    power = show_power(run_views, result.currency, result.source_prices, workspace="log", currencies=currencies, end=end)
     trades = len(decision_orders(result))
     automatic = auto_compare(trades, len(result.inputs.sessions.days), len(result.positions.columns), len(result.trades))
     decisions = prepare_decisions("log", lambda: portfolio_decisions(result), automatic=automatic)
@@ -318,3 +321,4 @@ def show_results(result, alternative, scenario_error, bench, cash_rate, risk_fre
                                "text/csv", on_click="ignore", key="result_log")
         right.download_button("Summary report", report, f"portfolio_report_{first}_{last}.txt",
                               "text/plain", on_click="ignore", key="report_txt")
+    return power

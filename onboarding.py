@@ -4,6 +4,7 @@ from datetime import date
 from math import isfinite
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import streamlit as st
 
@@ -11,6 +12,7 @@ from charts import statement_chart
 from currencies import SUPPORTED
 from offline import LogProject
 from projects import duplicate_log
+from sessions import exchange_closes
 from statement_view import EXAMPLE, open_demo
 from statements import read_balances, read_closes, read_fills, replay_statement
 from transactions import LOG_COLUMNS, PortfolioError, parse_log
@@ -35,6 +37,27 @@ def international_example():
     prices = (Path(__file__).parent / "examples" / "international" / "prices.csv").read_bytes()
     charts = dict(markers=True, shade=True, rolling_benchmark=True, log_chart=False)
     return LogProject(original, scenario, settings, prices, charts, pd.Timestamp(end), synthetic=True)
+
+
+def purchasing_example():
+    """Fictional daily prices and FX. The app uses published monthly reference data."""
+    start, end = date(2023, 12, 29), date(2024, 12, 31)
+    days = exchange_closes("XIST", 2023, 2024).loc[str(start):str(end)].index
+    t = np.linspace(0, 1, len(days))
+    prices = pd.DataFrame({"DEMO.IS": 1000 + 300 * t + 55 * np.sin(t * 6 * np.pi),
+                           "BASE.IS": 100 + 40 * t + 3 * np.sin(t * 4 * np.pi),
+                           "TRY=X": 30 + 5 * t, "EUR=X": .9 + .05 * t, "CHF=X": .85 + .05 * t}, index=days)
+    csv = prices.round(6).rename_axis(index="Date", columns="Ticker").stack().rename("Adjusted close")
+    original = initial_row(start, 100000., "DEMO.IS", "100")
+    scenario = duplicate_log(original)
+    scenario.loc[1] = {**dict.fromkeys(LOG_COLUMNS, ""), "Skip": False, "Date": "2024-06-28",
+                       "Action": "Sell", "Sell": "DEMO.IS"}
+    settings = dict(start_date=start, end_date=end, benchmark="BASE.IS", cash_rate=0., starting_cash=100000.,
+                    account_currency="TRY", report_currency="TRY", currency_overrides="", risk_free_rate=0.,
+                    price_source="Adjusted-close CSV", compare_currencies=True)
+    charts = dict(markers=True, shade=True, rolling_benchmark=True, log_chart=False)
+    return LogProject(original, scenario, settings, csv.to_csv(date_format="%Y-%m-%d").encode(),
+                      charts, pd.Timestamp(end), synthetic=True)
 
 
 def set_setup(active):

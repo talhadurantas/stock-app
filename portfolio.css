@@ -709,3 +709,40 @@
     .pv-fx-summary > div { padding: .55rem; }
     .pv-fx-summary b, .pv-fx-summary small { font-size: .78rem; }
 }
+
+.pv-power-metrics {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: .65rem;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+.pv-power-metrics > div {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: .3rem;
+    padding: .85rem .95rem;
+    background: color-mix(in srgb, currentColor 3%, transparent);
+    border: 1px solid color-mix(in srgb, currentColor 11%, transparent);
+    border-radius: .85rem;
+}
+.pv-power-metrics > div:nth-child(3) {
+    border-color: color-mix(in srgb, #9e61e5 75%, transparent);
+    background: linear-gradient(115deg, #9e61e521, #417ed80e);
+}
+.pv-power-metrics span { font-size: .85rem; font-weight: 540; }
+.pv-power-metrics b { letter-spacing: -.035em; font-size: clamp(1.18rem, 2vw, 1.65rem); }
+.pv-power-metrics > div:last-child b { font-size: clamp(1rem, 1.65vw, 1.4rem); }
+@media (max-width: 900px) {
+    .pv-power-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 480px) {
+    .pv-power-metrics { gap: .4rem; }
+    .pv-power-metrics > div { padding: .55rem; }
+    .pv-power-metrics span { font-size: .78rem; }
+    .pv-power-metrics b { font-size: 1.1rem; }
+}
+@media (max-width: 360px) {
+    .pv-power-metrics { grid-template-columns: 1fr; }
+}

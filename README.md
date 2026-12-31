@@ -6,6 +6,7 @@ Replay a transaction log, change individual decisions in a separate scenario, an
 
 - **Try the offline statement demo** opens a fictional US and Istanbul portfolio. Choose a trade to replay without it. The change in balance and the change in the largest drop are shown together. Expand the selection to skip more than one trade.
 - **[Try the income example](https://stock-app-drkienpnjsbecpxcxo3ina.streamlit.app/?demo=income)** to see why the same recorded dividend can change a sale comparison by USD 21 or USD 23. Switch the ex-date or leave it unknown.
+- **[Did a 30% gain beat inflation?](https://stock-app-drkienpnjsbecpxcxo3ina.streamlit.app/?demo=purchasing-power)** opens a fictional lira portfolio with real monthly reference data. Compare its gains with consumer prices or see how many grams of gold it could buy.
 - **[Try the international example](https://stock-app-drkienpnjsbecpxcxo3ina.streamlit.app/?demo=international)** to compare the same four holdings in USD, TRY, EUR and CHF. The bundled fictional prices work offline. The what-if sale entered on the Swiss holiday moves to the next trading day.
 - **Build a portfolio** creates an opening row from the funding date, starting cash and currency. Leave tickers blank for cash, or use comma-separated symbols and optional percentages. The setup uses SPY and zero interest and risk-free rates. Review the settings before running the analysis. Replacing an existing draft requires a checkbox.
 - **Import broker CSV** recognizes supported exports, previews transactions and checks for possible duplicates. Remove personal fields first. [Try a fictional import](https://stock-app-drkienpnjsbecpxcxo3ina.streamlit.app/?demo=import) to practice reviewing a duplicate and supplying a missing price.
@@ -132,6 +133,8 @@ Choose **Save offline project** after a successful analysis or statement replay.
 | --- | --- |
 | Transaction log | Original log, optional scenario and skips, financial and chart settings, native adjusted prices, benchmark, FX and last valuation date |
 | Brokerage statement | Account currency, starting cash, activity, unadjusted closes, closing balances, skipped fills and optional comparison exchange rates |
+
+When **Show purchasing power** is active with valid results, the offline project also includes the monthly reference levels, the selected measure and the names of any custom columns. The snapshot replays without contacting a source. Uncheck **Use data saved with this project** to compare against the included levels or request updated data. Disabling the view omits monthly data from the next save.
 
 Reopened logs use **Adjusted-close CSV** with the embedded price history attached. The saved date limits the replay. To update prices or add new tickers, replace the price file or select Yahoo Finance and run the analysis again. The smaller **Save both logs and settings** download still works if you prefer to supply prices separately.
 
@@ -289,6 +292,42 @@ Set **Annual risk-free rate** in the reporting currency for Sharpe, Sortino and 
 
 Detailed statistics and the summary report include annualized tracking error and information ratio. These use daily active returns between common observed benchmark closes in the reporting currency, including an opening fee when applicable. Tracking error uses the sample standard deviation times the square root of 252. The information ratio divides 252 times the mean active return by tracking error. A zero denominator or fewer than two observations produces a dash for the ratio.
 
+## Inflation and gold purchasing power
+
+After running a transaction log or reconciling an uploaded statement, turn on **Show purchasing power**. Choose the spending currency or **Gold · grams**. **Compare results and check the calculation** shows the original, the what-if and the log benchmark together. The CSV includes monthly price levels, the actual valuation dates, balances and per-100 results. The original replay, broker balances, XIRR, risk metrics and additive attribution are unchanged.
+
+In the [example](https://stock-app-drkienpnjsbecpxcxo3ina.streamlit.app/?demo=purchasing-power), TRY 100,000 becomes TRY 130,000. From December 2023 to December 2024, the [BIS consumer price index for Türkiye](https://data.bis.org/topics/CPI/BIS%2CWS_LONG_CPI%2C1.0/M.TR.628) rose 44.38%. The ending balance buys what TRY 90,040.94 bought in the base month, a real return of **−9.96%**. The stock, benchmark, transactions and FX values in this example are fictional.
+
+- **Real returns** start with the time-weighted return in the chosen spending currency after daily FX conversion. For a continuously invested account, `real return = (1 + nominal return) / (last CPI / base CPI) − 1`. The bridge multiplies reporting-currency growth by the FX factor, then divides by the price factor. Price changes while the balance is fully withdrawn are excluded from performance. [BLS describes how CPI ratios convert monetary amounts to constant purchasing power](https://www.bls.gov/cpi/factsheets/cpi-math-calculations.pdf).
+- **Ending balances** are expressed at base-month prices and include deposits and withdrawals. Performance per 100 adjusts for those flows.
+- To calculate **grams of gold**, divide the USD balance by the monthly gold price in USD per troy ounce and multiply by [31.1034768 grams per troy ounce](https://www.lbma.org.uk/wonders-of-gold/items/the-troy-ounce). Performance in gold adjusts USD growth for the gold price change. This comparison uses monthly averages and excludes trading costs and local retail premiums.
+- The **base month** is the month of the first valuation. Each subsequent point uses the last available valuation in a completed calendar month. At least two distinct covered months are required. An unfinished month or unavailable final observation shortens the comparison, including its nominal result. Each measure shows its own cutoff. A missing intermediate level stays blank. A continuously invested account can still use its known endpoints. Missing data at a funding boundary can prevent a calculation. These are retrospective monthly comparisons. Published values can arrive later and be revised. They never determine transactions.
+- A single-currency replay can use its own local CPI. For **foreign comparisons**, enable **Compare all four currencies** on a log or add an FX history CSV to a statement. Gold requires a USD valuation. **As quoted** has no assigned spending currency.
+
+### Monthly sources and alternatives
+
+The [included monthly file](data/monthly.csv) covers available observations from January 1960 through November 2026. It loads without an external request.
+
+| Column | Reference |
+| --- | --- |
+| USD | United States consumer prices |
+| TRY | Türkiye consumer prices, based on Turkish Statistical Institute data |
+| EUR | Euro area consumer prices, including BIS estimates before 1996 |
+| CHF | Switzerland consumer prices |
+| Gold | World Bank monthly average in USD per troy ounce |
+
+Consumer price data come from the [Bank for International Settlements, Consumer prices](https://data.bis.org/topics/CPI), dataset WS_LONG_CPI, monthly index levels in units 628 for US, TR, XM and CH. The [BIS methodology](https://www.bis.org/pages/statistics/cp-long-series-documentation.pdf) describes series changes and national sources. The [BIS terms](https://data.bis.org/help/legal) apply. Gold prices come from the [World Bank Pink Sheet monthly workbook](https://thedocs.worldbank.org/en/doc/74e8be41ceb20fa0da750cda2f6b9e4e-0050012026/world-bank-commodities-price-data-the-pink-sheet), [Commodity Prices](https://datacatalog.worldbank.org/search/dataset/0038238/commodity-prices-history-and-projections), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The app selects the Gold column, reformats month labels and combines the observations with CPI. The World Bank reports a change in the gold price source in June 2025.
+
+Under **Inflation and gold data**, **Refresh public data** contacts the two public providers without sending holdings, account details or a date range. The app caches the public files for six hours and keeps the current data if either download fails validation. A maintainer can run `python economic_data.py` to update the bundled file and review the change before release.
+
+To use a different inflation index, upload a UTF-8 CSV with a `Month` column and any of `USD,TRY,EUR,CHF,Gold`. Supply positive index levels on one consistent base, leaving unknown cells empty. Each supplied column replaces the whole corresponding series. Other columns retain their sources. A custom file with these two fictional levels yields **+4.00%** in the example.
+
+```csv
+Month,TRY
+2023-12,100
+2024-12,125
+```
+
 ## How the backtest works
 
 - The original log's first date sets the shared funding date. Valuation dates cover the exchanges used by the logs and the account cash market. The listed exchanges use their individual calendars, including holidays and shortened sessions. Each order waits for its own exchange. Other suffixed listings use their observed sessions and an assumed 23:59 UTC close. A mixed basket fills in parts. Its unspent allocation stays reserved. A switch or rebalance funds purchases only after the last sale, at the same or a later close. A whole-account rebalance waits for earlier open orders before taking its inventory. Independent single-market orders can still execute on their own exchange. The execution table records the leg and its UTC close. The positions held at the previous close earn the price change into the execution close.
@@ -313,6 +352,6 @@ The release check opens the [Puter sign-in window](https://docs.puter.com/Auth/s
 
 This project runs from `merhaba.py` on the `main` branch. The supporting Python modules and `requirements.txt` live alongside it. [Open the portfolio app](https://stock-app-drkienpnjsbecpxcxo3ina.streamlit.app)
 
-The footer shows a build identifier calculated from the app modules, browser components, theme configuration, stylesheet, dependencies file and example CSVs. The browser test waits up to five minutes for that build before verifying the demo. This catches a previous version still serving requests after a merge.
+The footer shows a build identifier calculated from the app modules, browser components, theme configuration, stylesheet, dependencies file, monthly reference data and example CSVs. The browser test waits up to five minutes for that build before verifying the demo. This catches a previous version still serving requests after a merge.
 
-**Monitor deployed portfolio** runs daily at 06:17 UTC and can also be started from GitHub Actions. It checks the build, broker imports, the international and income examples on desktop and mobile, example reconciliation, USD 21 impact, fee attribution, all four risk views, all three behavior views, drawdown, ranking and offline project controls without contacting Yahoo Finance. A failed check appears in Actions. To run it locally with Chrome and Playwright installed, use `PYTHONPATH=. python tests/smoke_release.py --monitor`. Set `PORTFOLIO_APP_URL` to point to a local server instead of the public site.
+**Monitor deployed portfolio** runs daily at 06:17 UTC and can also be started from GitHub Actions. It checks the build, broker imports, the purchasing power, international and income examples on desktop and mobile, example reconciliation, USD 21 impact, fee attribution, all four risk views, all three behavior views, drawdown, ranking and offline project controls without contacting Yahoo Finance. A failed check appears in Actions. To run it locally with Chrome and Playwright installed, use `PYTHONPATH=. python tests/smoke_release.py --monitor`. Set `PORTFOLIO_APP_URL` to point to a local server instead of the public site.

@@ -23,6 +23,7 @@ from international import read_fx_history
 from international_view import show_currencies
 from lab_view import show_lab
 from offline import PRIVACY, save_statement_snapshot
+from power_view import show_power
 from replay_view import statement_player
 from risk_view import show_risk
 from statements import read_balances, read_close_data, read_fills, reconcile, replay_statement
@@ -268,11 +269,13 @@ def show_statement():
                 st.caption(f"The biggest drop from a previous high was {abs(decline):.2f} percentage points {change} "
                            f"in the what-if portfolio ({-summary.iloc[1, 2]:.2f}% versus {-summary.iloc[0, 2]:.2f}%).")
         show_income(views, account)
-        if rates is not None:
-            if matched["Match"].all():
-                show_currencies(views, account, rates, compare=True, key="statement")
-            else:
-                st.info("Match the closing statement to unlock currency comparisons.")
+        power = None
+        if matched["Match"].all():
+            currencies = show_currencies(views, account, rates, compare=True, key="statement") if rates is not None else None
+            if not (sample or guided):
+                power = show_power(views, account, rates, workspace="statement", currencies=currencies)
+        elif rates is not None:
+            st.info("Match the closing statement to unlock currency comparisons.")
         with st.container(border=True):
             replay_anchor()
             measure = st.radio("Chart measure", ["Balance", "Performance per 100"], horizontal=True,
@@ -311,10 +314,10 @@ def show_statement():
     if rates is not None:
         fx_history = rates.stack().dropna().rename("Rate").to_csv(date_format="%Y-%m-%d").encode()
     project = save_statement_snapshot(account, opening, activity, prices, balances, skipped, synthetic,
-                                      fx_history=fx_history)
+                                      fx_history=fx_history, power=power)
     st.download_button("Save offline project", project,
                        "statement_project.json", "application/json", key="offline_statement", on_click="ignore",
-                       help="Includes activity, closes, balances, opening cash, skipped trades and any valid FX history. " + PRIVACY)
+                       help="Includes activity, closes, balances, opening cash, skips, FX and active monthly prices. " + PRIVACY)
     st.subheader("Statement reconciliation")
     st.caption(f"Closing cash in {account} and shares as of {end.date()}.")
     if matched["Match"].all():

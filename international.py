@@ -54,7 +54,7 @@ def compare_histories(views, source, prices):
     original = next(iter(views.values()))
     log = hasattr(original, "ledger")
     dates = original.ledger.index if log else original.daily.index
-    prices = prices.copy()
+    prices = pd.DataFrame(index=dates) if prices is None else prices.copy()
     prices.index = pd.DatetimeIndex(prices.index).tz_localize(None).normalize()
     prices = prices.sort_index().loc[:dates[-1]]
     rates = rate_table(prices, dates)
