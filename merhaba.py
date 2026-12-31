@@ -6,7 +6,7 @@ import streamlit as st
 
 from accounts import portfolio_library
 from appearance import footer, loading, navigation, shortcuts
-from onboarding import international_example, welcome, setup_form, set_setup
+from onboarding import international_example, purchasing_example, welcome, setup_form, set_setup
 from international_view import market_help
 from results import show_results
 from statement_view import FILES, open_demo, show_statement, skip_key, statement_key
@@ -209,6 +209,7 @@ def apply_project(filename, project):
             if name in project.files:
                 attach_upload(statement_key(name, version + 1), name, project.files[name])
         state.statement_version = version + 1
+        state[f"power_statement_{state.statement_version}_snapshot"] = project.power
         state.statement_currency = project.account
         state.statement_opening = project.opening
         state.statement_source = "Upload my CSVs"
@@ -228,6 +229,7 @@ def apply_project(filename, project):
     settings.setdefault("compare_currencies", False)
     forget_upload(f"prices_{state.get('price_upload_version', 0)}")
     state.price_upload_version = state.get("price_upload_version", 0) + 1
+    state[f"power_log_{state.price_upload_version}_snapshot"] = project.power
     if project.prices is not None:
         attach_upload(f"prices_{state.price_upload_version}", "project_prices.csv", project.prices,
                       last_session=project.last_session.date(), synthetic=project.synthetic)
@@ -272,6 +274,11 @@ def open_international():
     apply_project("International example", international_example())
 
 
+def open_purchasing():
+    apply_project("Purchasing power example", purchasing_example())
+    st.session_state[f"power_log_{st.session_state.price_upload_version}"] = True
+
+
 def main():
     state = st.session_state
     if "workspace" not in state:
@@ -281,6 +288,8 @@ def main():
             state.statement_source = "Income example"
         if demo == "international":
             open_international()
+        if demo == "purchasing-power":
+            open_purchasing()
         if demo == "import":
             state.statement_source = "Broker CSV"
             state.broker_demo = True
@@ -299,13 +308,19 @@ def main():
             setup_form()
         else:
             welcome()
-            with st.container(border=True):
-                st.markdown("**How did the same portfolio perform in dollars, lira, euros and Swiss francs?**")
-                st.caption("Explore four markets and a Swiss market holiday with fictional prices. No download required.")
-                ready = "editor_seed" not in state or st.checkbox("Replace my current transaction log and scenario with the example",
-                                                                  key="replace_international")
-                st.button("Try the international example", icon=":material/public:", key="international_demo",
-                          on_click=open_international, disabled=not ready)
+            ready = "editor_seed" not in state or st.checkbox("Replace my current transaction log and scenario with the example",
+                                                              key="replace_international")
+            with st.grid(columns=2, min_column_width=260):
+                with st.container(border=True):
+                    st.markdown("**Did a 30% gain beat inflation?**")
+                    st.caption("Compare a fictional lira portfolio with consumer prices and grams of gold.")
+                    st.button("Try the purchasing power example", icon=":material/monitoring:", key="power_demo",
+                              on_click=open_purchasing, disabled=not ready, width="stretch")
+                with st.container(border=True):
+                    st.markdown("**What changes across currencies?**")
+                    st.caption("Explore four markets and a Swiss market holiday with fictional prices.")
+                    st.button("Try the international example", icon=":material/public:", key="international_demo",
+                              on_click=open_international, disabled=not ready, width="stretch")
             project_controls()
     else:
         set_setup(False)
@@ -403,7 +418,10 @@ def transaction_workspace(jump):
                      "on or before each valuation date. Cross rates use USD. Trades use fractional positions. "
                      "Fees are charged as entered. Deposits and withdrawals change the account balance at the execution close.")
     synthetic = getattr(uploaded_prices, "synthetic", False)
-    if synthetic:
+    if synthetic and bench == "BASE.IS":
+        st.info("Fictional portfolio, benchmark and FX · The what-if sells in June 2024. "
+                "The example uses published inflation and gold data unless you supply your own.")
+    elif synthetic:
         st.info("Fictional international example · The Swiss market closed for August 1. A sale requested that day "
                 "waits for the next session. The four returns use the same trades and different reporting currencies.")
     st.caption(f"Benchmark {bench} · {source} · Adjusted closes · Report in {report} · Cash interest {rate:g}% · Risk-free rate {hurdle:g}%")
@@ -468,12 +486,13 @@ def transaction_workspace(jump):
                              ("Account", "account-value-and-investment-gain"), ("Trade ranking", "decision-impact"),
                              ("Exports", "exports"), ("Settings", "portfolio-settings"), ("Edit log", "transaction-log")])
             with report_area:
-                show_results(*results, bench, rate, hurdle / 100, markers, shade, compare, logarithmic, edited,
-                             "Fictional example" if synthetic else source, compare_fx=compare_fx)
-                project = save_log_snapshot(edited, alternate, settings, state, results[0], synthetic=synthetic)
+                power = show_results(*results, bench, rate, hurdle / 100, markers, shade, compare, logarithmic, edited,
+                                     "Fictional example" if synthetic else source, compare_fx=compare_fx, end=end)
+                project = save_log_snapshot(edited, alternate, settings, state, results[0],
+                                            synthetic=synthetic, power=power)
                 st.download_button("Save offline project", project,
                                    "portfolio_project.json", "application/json", key="offline_log", on_click="ignore",
-                                   help="Includes the logs, chart settings, benchmark, prices and FX. " + PRIVACY)
+                                   help="Includes logs, charts, benchmark, prices, FX and active monthly reference data. " + PRIVACY)
                 st.divider()
         else:
             report_area.info("Inputs changed. Run analysis to update your results.")

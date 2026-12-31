@@ -530,6 +530,36 @@ def check_international(page):
     print("International example passed. USD +5.00%, TRY +15.50%, EUR +10.25%, CHF -0.83%, mobile and export.", flush=True)
 
 
+def check_purchasing_power(page):
+    """Exercise the full monthly calculation, an independent price series and the gold view."""
+    frame = live_frame(page)
+    frame.get_by_role("button", name="Try the purchasing power example", exact=True).click()
+    card = frame.get_by_role("region", name="Purchasing power comparison")
+    expect_report(card, "-9.96%", timeout=30_000)
+    for value in ("+30.00%", "+44.38%", "90,040.94 TRY"):
+        expect_report(card, value)
+    expect(frame.get_by_role("heading", name="Exports", exact=True)).to_be_visible(timeout=30_000)
+    wait_for_render(frame)
+    frame.get_by_text("Inflation and gold data", exact=True).click()
+    field = frame.locator('[data-testid="stFileUploader"]').filter(has_text="Custom monthly prices CSV")
+    field.locator("input[type=file]").set_input_files(
+        {"name": "fictional.csv", "mimeType": "text/csv", "buffer": b"Month,TRY\n2023-12,100\n2024-12,125\n"})
+    expect_report(card, "+4.00%", timeout=25_000)
+    expect_report(card, "+25.00%")
+    wait_for_render(frame)
+    page.set_viewport_size({"width": 320, "height": 844})
+    selector = frame.locator('[data-testid="stSelectbox"]').filter(has_text="Measure purchasing power in")
+    selector.locator('[data-baseweb="select"]').click()
+    frame.get_by_text("Gold · grams", exact=True).click()
+    expect_report(card, "-14.75%", timeout=25_000)
+    expect_report(card, "43.63 g")
+    wait_for_render(frame)
+    assert card.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+    frame.get_by_text("Compare results and check the calculation", exact=True).click()
+    expect(frame.get_by_role("button", name="Download purchasing power CSV")).to_be_visible()
+    print("Purchasing power passed. TRY +30.00%, real -9.96%, custom +4.00%, gold -14.75%, mobile and export.", flush=True)
+
+
 def main():
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(channel="chrome", executable_path=os.getenv("PORTFOLIO_BROWSER_EXECUTABLE"))
@@ -555,6 +585,11 @@ def main():
             check_international(international)
         finally:
             international.close()
+        purchasing = browser.new_page(viewport={"width": 1440, "height": 1050})
+        try:
+            check_purchasing_power(purchasing)
+        finally:
+            purchasing.close()
         if urlparse(APP_URL).hostname in ("localhost", "127.0.0.1") and "--monitor" not in sys.argv:
             # A context created by browser.new_page() is restricted to its one tab.
             storage_context = browser.new_context(viewport={"width": 1440, "height": 1050})

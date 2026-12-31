@@ -5,7 +5,7 @@ from pathlib import Path
 
 
 def build_id(root=Path(__file__).resolve().parent):
-    files = [*root.glob("*.py"), *root.glob("examples/**/*.csv"), root / "requirements.txt"]
+    files = [*root.glob("*.py"), *root.glob("examples/**/*.csv"), *root.glob("data/*.csv"), root / "requirements.txt"]
     files.extend([root / "portfolio.css", root / ".streamlit" / "config.toml"])
     files.extend(p for p in (root / "replay_ui").glob("player.*") if p.suffix in {".css", ".js", ".html"})
     files.extend(p for p in (root / "ui").iterdir() if p.suffix in {".css", ".js", ".mjs", ".html"})

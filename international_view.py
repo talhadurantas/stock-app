@@ -77,3 +77,4 @@ def show_currencies(views, source, prices, *, compare, key):
         if compare:
             st.download_button("Download currency comparison", report.daily.to_csv(index_label="Date"),
                                "currency_comparison.csv", "text/csv", key="currency_csv_" + key, on_click="ignore")
+    return report
