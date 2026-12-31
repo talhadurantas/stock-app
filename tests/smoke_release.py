@@ -554,8 +554,11 @@ def check_purchasing_power(page):
     expect_report(card, "43.63 g")
     wait_for_render(frame)
     assert card.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
-    frame.get_by_text("Compare results and check the calculation", exact=True).click()
-    expect(frame.get_by_role("button", name="Download purchasing power CSV")).to_be_visible()
+    # The old CPI panel can remain mounted while the new gold chart renders.
+    details = frame.get_by_text("Compare results and check the calculation", exact=True)
+    expect(details).to_have_count(1, timeout=30_000)
+    details.click()
+    expect(frame.get_by_role("button", name="Download purchasing power CSV")).to_be_visible(timeout=20_000)
     print("Purchasing power passed. TRY +30.00%, real -9.96%, custom +4.00%, gold -14.75%, mobile and export.", flush=True)
 
 
